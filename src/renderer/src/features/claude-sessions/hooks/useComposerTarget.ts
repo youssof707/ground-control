@@ -9,7 +9,6 @@ import {
 } from "../stores/useDraftSessionsStore";
 import { useRightPanelStore } from "../stores/useRightPanelStore";
 import {
-	isSidequestId,
 	sidequestByChildId,
 	useSidequestsStore,
 } from "../stores/useSidequestsStore";
@@ -67,7 +66,6 @@ export interface ComposerTarget {
  */
 export function useComposerTarget(sessionId: string): ComposerTarget {
 	const isDraft = isDraftId(sessionId);
-	const isSq = isSidequestId(sessionId);
 	const navigate = useNavigate();
 
 	// ── Draft ────────────────────────────────────────────────────────────────
@@ -101,6 +99,7 @@ export function useComposerTarget(sessionId: string): ComposerTarget {
 	const sqParentId = useSidequestsStore((s) =>
 		sidequestByChildId(s.byParent, sessionId)?.parentSessionId,
 	);
+	const isSq = sqParentId !== undefined;
 
 	// ── Focus nonces — both selected unconditionally (hooks rule), only the
 	// kind-appropriate one feeds the result. ─────────────────────────────────
@@ -127,10 +126,6 @@ export function useComposerTarget(sessionId: string): ComposerTarget {
 		if (isSq) {
 			if (!sqParentId) return;
 			const previous = sqMode ?? "plan";
-			// Optimistic flip; main applies the change to the live SDK query
-			// only and answers on `sidequest:patch` — persisting or emitting
-			// `session:patch` for an ephemeral id would mint a ghost sidebar
-			// row, so revert goes through `patch`, not `upsertSession`.
 			useSidequestsStore.getState().patch(sessionId, { mode: next });
 			try {
 				await window.claude.setSessionMode(sessionId, next);

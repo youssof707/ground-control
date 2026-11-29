@@ -26,7 +26,7 @@ import { runHandoff } from "../lib/handoffActions";
  *
  * Watches two stores, symmetrically: `useSessionsStore` for real/draft-then-
  * promoted sessions, and `useSidequestsStore` for sidequests (their own
- * ephemeral status, keyed by *parent* id there but by the sidequest's own id
+ * status, keyed by *parent* id there but by the sidequest's own id
  * here, same as everywhere else in the composer).
  *
  * "Completely done" is `running → idle` with no permission request pending
@@ -283,10 +283,11 @@ export function useQueuedMessageFlusher() {
 			const live = new Set(
 				Object.values(state.byParent).map((sq) => sq.sidequestId),
 			);
+			const { sessions } = useSessionsStore.getState();
 			for (const id of Object.keys(
 				useQueuedMessagesStore.getState().queuesBySession,
 			)) {
-				if (isSidequestId(id) && !live.has(id)) {
+				if (!live.has(id) && !sessions[id]) {
 					useQueuedMessagesStore.getState().clearSession(id);
 				}
 			}

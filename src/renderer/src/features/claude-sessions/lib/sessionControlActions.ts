@@ -58,8 +58,8 @@ async function guardedInterrupt(
  * the flusher would read the interrupt's idle edge as "the turn finished"
  * and immediately fire the queued message right after Stop.
  *
- * `useInterruptStore` is keyed by plain id string, so an ephemeral sidequest
- * id shares the guard (and the chip's "stopping…" state) with no store row.
+ * `useInterruptStore` is keyed by plain id string, so a sidequest id
+ * shares the guard (and the chip's "stopping…" state).
  */
 /**
  * Kill ONE of the CLI's background tasks (dev server, background shell,

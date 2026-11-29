@@ -400,9 +400,6 @@ export function registerSessionsHandlers(): SessionManager {
 			return newSession;
 		},
 	);
-	// Starting and discarding, by contrast, write nothing to the session store,
-	// so there is no `state:changed` ping and nothing for other windows to
-	// refetch. The `sidequest:*` broadcasts carry the whole story.
 	ipcMain.handle(
 		"sidequest:start",
 		(
@@ -416,6 +413,14 @@ export function registerSessionsHandlers(): SessionManager {
 	);
 	ipcMain.handle("sidequest:discard", (_e, parentSessionId: string) =>
 		manager.discardSidequest(parentSessionId),
+	);
+	ipcMain.handle(
+		"sidequest:detach",
+		async (e, parentSessionId: string) => {
+			const session = await manager.detachSidequest(parentSessionId);
+			broadcast("state:changed", undefined, e.sender.id);
+			return session;
+		},
 	);
 	ipcMain.handle(
 		"session:setMode",
@@ -453,10 +458,10 @@ export function registerSessionsHandlers(): SessionManager {
 			_e,
 			payload: { sessionId: string; config: BabysitConfig | null },
 		): BabysitConfig | null => {
-			// Real sessions only. Sidequests have no store row and no config
-			// of their own — they follow their parent's rules (see the
-			// autoDecide wiring above).
-			if (!sessionStore.getSession(payload.sessionId)) {
+			if (
+				!sessionStore.getSession(payload.sessionId) ||
+				manager.isSidequest(payload.sessionId)
+			) {
 				throw new Error("Session not found");
 			}
 			const saved = babysitter.set(payload.sessionId, payload.config);
@@ -541,7 +546,7 @@ export function registerSessionsHandlers(): SessionManager {
 			!!hookPrompt &&
 			!!sessionStore.getSession(sessionId) &&
 			!!manager.getSession(sessionId) &&
-			!manager.isEphemeral(sessionId) &&
+			!manager.isSidequest(sessionId) &&
 			!deleteHooks.isRunning(sessionId);
 		// Capture the worktree binding BEFORE we tombstone / delete the
 		// session record — we need it to detach from the worktree registry
@@ -735,6 +740,9 @@ export function registerSessionsHandlers(): SessionManager {
 		},
 	);
 
+	void manager.restoreSidequests().catch((err) =>
+		console.error("[ccw] restoring sidequests failed:", err),
+	);
 	runner.boot();
 	resumer.restore();
 	reconcileAllWakes();

@@ -88,6 +88,7 @@ declare global {
 				forkMessageId: string | null;
 			}) => Promise<ClaudeSession>;
 			discardSidequest: (parentSessionId: string) => Promise<void>;
+			detachSidequest: (parentSessionId: string) => Promise<ClaudeSession>;
 			/** Fork a sidequest reply into a real, persisted session. */
 			promoteSidequest: (
 				parentSessionId: string,

@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { ClaudeSessionFull } from "@shared/schemas/claude_session";
 import type {
 	SessionMessage,
 	SessionMode,
@@ -6,31 +7,11 @@ import type {
 	SessionStatus,
 } from "@shared/claude-sessions/types";
 
-/**
- * Sidequests are ephemeral forks of a main session, used for throw-away
- * questions ("what does this stand for?") that shouldn't pollute the main
- * thread's context. App-side they exist only in memory — in this store on the
- * renderer side, and as a `RunningEntry` plus a `SidequestRun` in the main
- * process's SessionManager. Nothing is written to `claude_sessions.json`.
- *
- * The SDK branch *does* get a transcript in `~/.claude/projects`, because
- * forking a sidequest into a real session (the panel's Fork action, main's
- * `promoteSidequest`) can only branch from a transcript on disk.
- * `discardSidequest` deletes it again unless it was promoted.
- *
- * Keyed by *parent* session id: at most one sidequest per main session, kept
- * alive across navigation so switching sessions and coming back preserves the
- * transcript. Fed entirely by `sidequest:*` broadcasts (including the user's
- * own turns, which main echoes back) — there is no optimistic local append.
- */
-// Canonical definitions live in `@shared` so the main process can use the
-// same prefix check before writing to the session store. Re-exported here
-// because every existing renderer call site imports them from this module.
-export {
-	SIDEQUEST_ID_PREFIX,
-	isSidequestId,
-	newSidequestId,
-} from "@shared/claude-sessions/sidequest";
+const discardedIds = new Set<string>();
+
+export function newSidequestId(): string {
+	return crypto.randomUUID();
+}
 
 export interface SidequestState {
 	sidequestId: string;
@@ -40,22 +21,11 @@ export interface SidequestState {
 	messages: SessionMessage[];
 	/** "starting" covers the window between the IPC call and `sidequest:started`. */
 	status: "starting" | SessionStatus;
-	/**
-	 * Permission mode, seeded from the parent at fork time and thereafter
-	 * owned by this store: main applies mode changes to the live SDK query
-	 * only (persisting would mint a ghost sidebar row), so there is no
-	 * persisted record to reconcile against. Kept in sync with main via
-	 * `sidequest:patch`, which also carries the ExitPlanMode auto-flip.
-	 */
 	mode: SessionMode;
-	/** Model override, or undefined = the CLI default. Same ownership story. */
+	/** Model override, or undefined = the CLI default. */
 	model?: string;
 	/** When the override was last requested — gates the "pending" label. */
 	modelChangedAt?: number;
-	/** Tokens currently in the fork's own context window — the exact
-	 * `/context` figure captured in `SessionManager.runLoop` and delivered
-	 * via `sidequest:patch`. Same ownership story as `mode`/`model`: nothing
-	 * is persisted, this store is the only record. */
 	contextTokens?: number;
 	usage?: SessionUsage;
 	error?: string;
@@ -98,6 +68,7 @@ interface State {
 	setStatus: (sidequestId: string, status: SessionStatus) => void;
 	setError: (sidequestId: string, error: string) => void;
 	discard: (parentSessionId: string) => void;
+	hydrate: (rows: ClaudeSessionFull[]) => void;
 	parentOf: (sidequestId: string) => string | undefined;
 	bumpFocus: () => void;
 }
@@ -238,15 +209,48 @@ export const useSidequestsStore = create<State>((set, get) => ({
 	discard: (parentSessionId) =>
 		set((s) => {
 			if (!(parentSessionId in s.byParent)) return s;
+			discardedIds.add(s.byParent[parentSessionId].sidequestId);
 			const rest = { ...s.byParent };
 			delete rest[parentSessionId];
 			return { byParent: rest };
+		}),
+
+	hydrate: (rows) =>
+		set((s) => {
+			const byParent = { ...s.byParent };
+			for (const row of rows) {
+				const parentId = row.sidequestParentId;
+				if (!parentId || discardedIds.has(row.id)) continue;
+				const prev = byParent[parentId];
+				if (prev && prev.sidequestId !== row.id) continue;
+				const known = new Set(row.messages.map((m) => m.id));
+				const live = prev?.messages.filter((m) => !known.has(m.id)) ?? [];
+				byParent[parentId] = {
+					sidequestId: row.id,
+					parentSessionId: parentId,
+					forkMessageId: row.sidequestForkMessageId ?? null,
+					messages: [...row.messages, ...live],
+					status: prev && prev.status !== "starting" ? prev.status : row.status,
+					mode: prev?.mode ?? row.mode,
+					model: prev ? prev.model : row.model,
+					modelChangedAt: prev ? prev.modelChangedAt : row.modelChangedAt,
+					contextTokens: prev?.contextTokens ?? row.contextTokens,
+					usage: prev?.usage ?? row.usage,
+					error: prev ? prev.error : row.error,
+					createdAt: row.createdAt,
+				};
+			}
+			return { byParent };
 		}),
 
 	parentOf: (sidequestId) => findParent(get().byParent, sidequestId),
 
 	bumpFocus: () => set((s) => ({ focusNonce: s.focusNonce + 1 })),
 }));
+
+export function isSidequestId(id: string | undefined | null): id is string {
+	return !!id && findParent(useSidequestsStore.getState().byParent, id) !== undefined;
+}
 
 /**
  * Reverse lookup: broadcasts are keyed by sidequest id, the store by parent id.

@@ -65,16 +65,20 @@ export function useSessionsBootstrap() {
 
 		async function refetchSessions(): Promise<void> {
 			const my = ++seq.sessions;
-			const sessions = await window.claude.listSessions();
+			const all = await window.claude.listSessions();
 			if (my !== seq.sessions) return;
+			const sessions = all.filter((s) => !s.sidequestParentId);
 			hydrate(sessions);
+			useSidequestsStore
+				.getState()
+				.hydrate(all.filter((s) => s.sidequestParentId));
 			// Re-prime the live background-task chip. The `session:tasks`
 			// broadcasts are live-only (nothing persisted), so a window
 			// opened or reloaded mid-session has missed every one of them —
 			// without this a dev server Claude started before the reload
 			// would be invisible again. Only open sessions can have a live
 			// SDK loop, hence tasks.
-			for (const s of sessions) {
+			for (const s of all) {
 				if (s.status !== "running" && s.status !== "idle") continue;
 				void window.claude
 					.listTasks(s.id)
@@ -89,7 +93,7 @@ export function useSessionsBootstrap() {
 				.listDetachedTasks()
 				.then((bySession) => {
 					const open = new Set(
-						sessions
+						all
 							.filter((s) => s.status === "running" || s.status === "idle")
 							.map((s) => s.id),
 					);
@@ -273,15 +277,15 @@ export function useSessionsBootstrap() {
 					if (r.sessionId === sessionId) removePermission(r.requestId);
 				}
 			}),
-			// ── Sidequests ───────────────────────────────────────────────────
-			// Ephemeral forked sessions rendered in the right-hand panel. They
-			// have no store row and never appear in `sessions:list`, so these
-			// broadcasts are their *only* source of truth — there is nothing to
-			// refetch on `state:changed`.
 			window.claude.on("sidequest:started", (p) => {
-				const { id, parentSessionId, mode, model } = p as {
+				const {
+					id,
+					sidequestParentId: parentSessionId,
+					mode,
+					model,
+				} = p as {
 					id: string;
-					parentSessionId?: string;
+					sidequestParentId?: string;
 					mode?: SessionMode;
 					model?: string;
 				};
@@ -294,10 +298,6 @@ export function useSessionsBootstrap() {
 					});
 				}
 			}),
-			// Mode / model sync. Fires for the user's own picks (main applies
-			// them to the live SDK query but has nothing to persist), for the
-			// ExitPlanMode auto-flip to acceptEdits, and for the stream-observed
-			// model correction when the CLI falls back to a different model.
 			window.claude.on("sidequest:patch", (p) => {
 				const { sessionId, ...fields } = p as {
 					sessionId: string;
@@ -354,6 +354,17 @@ export function useSessionsBootstrap() {
 			}),
 			window.claude.on("sidequest:discarded", (p) => {
 				const { parentSessionId } = p as { parentSessionId: string };
+				useSidequestsStore.getState().discard(parentSessionId);
+			}),
+			window.claude.on("sidequest:detached", (p) => {
+				const { parentSessionId, sidequestId, session } = p as {
+					parentSessionId: string;
+					sidequestId: string;
+					session: ClaudeSession;
+				};
+				const sq = useSidequestsStore.getState().byParent[parentSessionId];
+				const messages = sq?.sidequestId === sidequestId ? sq.messages : [];
+				upsertSession({ ...session, messages });
 				useSidequestsStore.getState().discard(parentSessionId);
 			}),
 			window.claude.on("permission:request", (p) => {

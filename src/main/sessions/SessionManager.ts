@@ -207,7 +207,6 @@ import {
 	identityMatches,
 	parseModelIdentity,
 } from "../../shared/claude-sessions/sessionModel";
-import { isSidequestId } from "../../shared/claude-sessions/sidequest";
 import {
 	addUsage,
 	EMPTY_USAGE,
@@ -217,6 +216,10 @@ import {
 	usageTotal,
 } from "../../shared/claude-sessions/sessionUsage";
 import type { LiveBackgroundTask } from "../../shared/claude-sessions/types";
+import {
+	hasConversation,
+	sidequestTitle,
+} from "../../shared/claude-sessions/sidequest";
 import {
 	DetachedProcessWatcher,
 	SESSION_ENV_KEY,
@@ -231,6 +234,7 @@ import {
 	switchBranch,
 } from "./git";
 import * as sessionStore from "../core/store/claude_session";
+import { flush as flushStore } from "../core/store/write_queue";
 import * as worktreesStore from "../core/store/worktrees";
 import * as rateLimitTracker from "./RateLimitTracker";
 import * as windows from "../windows";
@@ -285,12 +289,6 @@ interface RunningEntry {
 	setIdle: () => Promise<void>;
 	settleScheduledRun: (outcome: ScheduledRunOutcome) => void;
 	queryRef: { current: Query | null };
-	// Sidequest sessions: live only in this map, never in the session store,
-	// and broadcast on `sidequest:*` channels. Every persistence call site in
-	// runLoop and the mutators below is guarded on this flag, because the
-	// renderer's `upsertSession` lazy-creates rows from any `session:*`
-	// payload — a single leaked broadcast would mint a ghost sidebar entry.
-	ephemeral?: boolean;
 	// Resolves once runLoop's finally block has run and the entry has been
 	// removed from `sessions`. Lets callers (e.g. session:delete) await
 	// complete SDK teardown before continuing.
@@ -520,15 +518,11 @@ function lastUserTurnBlocksFrom(
 	return null;
 }
 
-/**
- * How long to let a sidequest's SDK loop wind down before unlinking its
- * transcript anyway, and how long the whole quit-time sweep may take. Both are
- * ceilings on housekeeping — exceeding them leaves an orphaned JSONL in
- * `~/.claude/projects`, which is untidy but harmless, and is strictly better
- * than a CLI that won't die holding the app open.
- */
 const TRANSCRIPT_TEARDOWN_TIMEOUT_MS = 3000;
-const SIDEQUEST_SWEEP_TIMEOUT_MS = 4000;
+
+function isTranscriptNotFound(err: unknown): boolean {
+	return err instanceof Error && /^Session \S+ not found/.test(err.message);
+}
 
 /**
  * Run `fn`, and on failure run it once more after a short delay. For racing
@@ -564,29 +558,6 @@ function truncateThrough(
 	return messages.slice(0, endIndex);
 }
 
-/**
- * The in-memory record backing a live sidequest. Sidequests have no row in
- * `claude_sessions.json`, so this is the only place main can answer "what has
- * this branch actually said?" — which `promoteSidequest` needs in order to
- * mint a real session out of one.
- */
-interface SidequestRun {
-	/** The same object runLoop mutates, so `sdkSessionId` stays current. */
-	session: ClaudeSession;
-	parentSessionId: string;
-	/** The parent assistant message this branched from. */
-	forkMessageId: string | null;
-	/** Every message broadcast on `sidequest:message`, in order, same ids. */
-	messages: SessionMessage[];
-	/**
-	 * Set once this sidequest has been promoted into a persisted session. The
-	 * promoted session's inherited messages still carry the *sidequest's*
-	 * `session_id`, so its SDK transcript has to outlive the discard that
-	 * would normally delete it — see `discardSidequest`.
-	 */
-	promoted?: boolean;
-}
-
 export class SessionManager {
 	private sessions = new Map<string, RunningEntry>();
 	// Tombstones for deleted sessions. Once an id lands here, `send()` drops
@@ -595,21 +566,8 @@ export class SessionManager {
 	// (which lazy-creates entries from upsert payloads). UUIDs are random,
 	// so we don't need to evict — one entry per delete per process lifetime.
 	private deletedIds = new Set<string>();
-	// parentSessionId -> sidequestId. At most one sidequest per main session;
-	// purely in-memory, so sidequests die with the process by design.
 	private sidequests = new Map<string, string>();
-	// sidequestId -> everything `promoteSidequest` needs to turn an ephemeral
-	// branch into a real session.
-	//
-	// Deliberately NOT stored on the `RunningEntry`: runLoop's `finally` does
-	// `this.sessions.delete(id)`, so a sidequest whose CLI died would lose its
-	// transcript here while the renderer keeps rendering it — and a dead
-	// sidequest is exactly when someone wants to salvage the conversation.
-	// Cleared by `discardSidequest`, so it's bounded at one entry per parent.
-	private sidequestRuns = new Map<string, SidequestRun>();
-	// In-flight `deleteSdkTranscript` calls, so `discardAllSidequests` can wait
-	// on deletions that `discardSidequest` otherwise fires and forgets.
-	private pendingTranscriptDeletes = new Set<Promise<void>>();
+	private sidequestParents = new Map<string, string>();
 	private transcriptTaps = new Map<string, SessionMessage[]>();
 
 	private scheduleControl: ScheduleControlDeps | null = null;
@@ -852,7 +810,7 @@ export class SessionManager {
 	 * itself (cf. extractSdkSessionId). Locally-synthesised messages have
 	 * none; they're never fork targets, but fall back to the parent to be safe.
 	 *
-	 * Shared by `fork()` (persisted fork) and `startSidequest()` (ephemeral).
+	 * Shared by `fork()` and `startSidequest()`.
 	 */
 	private resolveForkSource(
 		parent: ClaudeSessionFull,
@@ -971,7 +929,7 @@ export class SessionManager {
 	/**
 	 * The body of `fork()`, taking the parent as a value rather than reading it
 	 * from the store — so `promoteSidequest` can pass a synthesized parent
-	 * assembled from a live sidequest, which has no store row at all.
+	 * that prefixes the sidequest's turns with the main thread's history.
 	 */
 	private async forkFrom(
 		parent: ClaudeSessionFull,
@@ -1142,31 +1100,6 @@ export class SessionManager {
 		return newSession;
 	}
 
-	/**
-	 * Start a **sidequest**: an ephemeral fork of a main session, branched at
-	 * one of its assistant messages, for asking throw-away questions without
-	 * polluting the main thread's context.
-	 *
-	 * Nothing reaches `claude_sessions.json` — no `sessionStore.createSession`,
-	 * and `runLoop` runs with `ephemeral: true`, so the sidebar, inbox and
-	 * badges never learn a sidequest exists. App-side state is the
-	 * `RunningEntry` in `this.sessions`, the parent→sidequest link in
-	 * `this.sidequests`, and the transcript in `this.sidequestRuns` — all
-	 * in-memory, all gone on quit.
-	 *
-	 * The SDK side *is* persisted, though: the branch gets a real transcript in
-	 * `~/.claude/projects`, because `promoteSidequest` forks from it and
-	 * `sdkForkSession` can only read from disk. `discardSidequest` deletes that
-	 * transcript again, so an un-promoted sidequest still leaves no trace.
-	 *
-	 * Because the entry lives in the same map as normal sessions,
-	 * `pushUserMessage`, `interrupt`, `setModel` and `supportedModels` all
-	 * work on a sidequest id for free.
-	 *
-	 * Idempotent w.r.t. an existing sidequest: any current one for this parent
-	 * is discarded first, which is exactly the "re-fork at a new highlight"
-	 * behaviour the renderer wants.
-	 */
 	async startSidequest(input: {
 		sidequestId: string;
 		parentSessionId: string;
@@ -1185,7 +1118,7 @@ export class SessionManager {
 
 		const session: ClaudeSession = {
 			id: sidequestId,
-			title: `Sidequest: ${parent.title}`,
+			title: sidequestTitle(parent.title),
 			titleLocked: true,
 			prompt: "",
 			cwd: parent.cwd,
@@ -1196,19 +1129,51 @@ export class SessionManager {
 			mode: parent.mode,
 			model: parent.model,
 			worktreeId: parent.worktreeId,
+			sidequestParentId: parentSessionId,
+			sidequestForkMessageId: forkPoint?.wrapperMessageId,
 		};
 
-		this.sidequests.set(parentSessionId, sidequestId);
-		this.sidequestRuns.set(sidequestId, {
-			session,
-			parentSessionId,
-			forkMessageId: forkPoint ? forkPoint.wrapperMessageId : null,
-			messages: [],
-		});
+		await sessionStore.createSession({ ...session, messages: [] });
 
+		this.linkSidequest(parentSessionId, sidequestId);
 		this.launchSidequestRun(parent, session, forkPoint?.source ?? null);
 
 		return session;
+	}
+
+	private linkSidequest(parentSessionId: string, sidequestId: string): void {
+		this.sidequests.set(parentSessionId, sidequestId);
+		this.sidequestParents.set(sidequestId, parentSessionId);
+	}
+
+	private unlinkSidequest(parentSessionId: string): string | undefined {
+		const sidequestId = this.sidequests.get(parentSessionId);
+		this.sidequests.delete(parentSessionId);
+		if (sidequestId) this.sidequestParents.delete(sidequestId);
+		return sidequestId;
+	}
+
+	isSidequest(sessionId: string): boolean {
+		return (
+			this.sidequestParents.has(sessionId) ||
+			!!this.sessions.get(sessionId)?.session.sidequestParentId
+		);
+	}
+
+	async restoreSidequests(): Promise<void> {
+		const rows = sessionStore
+			.listSessions()
+			.filter((s) => s.sidequestParentId)
+			.sort((a, b) => b.createdAt - a.createdAt);
+		for (const row of rows) {
+			const parentId = row.sidequestParentId as string;
+			const parentExists = !!sessionStore.getSession(parentId);
+			if (parentExists && !this.sidequests.has(parentId)) {
+				this.linkSidequest(parentId, row.id);
+				continue;
+			}
+			await this.wipeSidequestRow(row.id, row.sdkSessionId);
+		}
 	}
 
 	private async resolveSidequestForkPoint(
@@ -1237,15 +1202,13 @@ export class SessionManager {
 		source: { sdkUuid: string; sourceSdkId: string } | null,
 		pendingTurns: UserContentBlock[][] = [],
 	): void {
-		const parentSessionId = parent.id;
 		void this.runLoop({
 			session,
 			cwd: resolveEffectiveCwd(parent),
 			initialTurns: [],
 			resumeSdkSessionId: source?.sourceSdkId,
 			resumeSessionAt: source?.sdkUuid,
-			ephemeral: true,
-			parentSessionId,
+			forkSession: !!source,
 			onForkResumeFailed: source
 				? (unansweredTurns) =>
 					this.restartSidequestFresh(parent, session, unansweredTurns)
@@ -1265,70 +1228,46 @@ export class SessionManager {
 		console.warn(
 			`[ccw] sidequest ${session.id} couldn't resume at its fork point; restarting it as a fresh sidequest`,
 		);
-		const run = this.sidequestRuns.get(session.id);
-		if (run) run.forkMessageId = null;
 		session.status = "idle";
 		session.sdkSessionId = undefined;
 		session.error = undefined;
+		session.sidequestForkMessageId = undefined;
+		void sessionStore.updateSession(session.id, {
+			status: "idle",
+			sdkSessionId: undefined,
+			error: undefined,
+			sidequestForkMessageId: undefined,
+		});
 		this.launchSidequestRun(parent, session, null, unansweredTurns);
 	}
 
-	/**
-	 * Discard a parent's sidequest: abort its SDK loop, cancel any permission
-	 * prompts it left hanging, tombstone its id so late SDK events can't
-	 * repopulate the renderer's panel after the user cleared it, and delete the
-	 * branch's SDK transcript. No-op when the parent has no sidequest.
-	 */
 	async discardSidequest(parentSessionId: string): Promise<void> {
-		const sidequestId = this.sidequests.get(parentSessionId);
+		const sidequestId = this.unlinkSidequest(parentSessionId);
 		if (!sidequestId) return;
-		this.sidequests.delete(parentSessionId);
-		const run = this.sidequestRuns.get(sidequestId);
-		this.sidequestRuns.delete(sidequestId);
+		const row = sessionStore.getSession(sidequestId);
+		const sdkId =
+			this.sessions.get(sidequestId)?.session.sdkSessionId ?? row?.sdkSessionId;
 
-		// Broadcast before tombstoning: this payload carries no `sessionId`/`id`
-		// key, so `send()` lets it through either way, but ordering keeps the
-		// renderer's clear instantaneous.
 		this.send("sidequest:discarded", { parentSessionId, sidequestId });
 		this.broker.cancelAllForSession(sidequestId, "Sidequest discarded");
 		this.markDeleted(sidequestId);
-		// Teardown can take seconds if the CLI is mid-tool; don't make the
-		// caller (and the user's next keystroke) wait on it.
 		void this.cancelAndWait(sidequestId);
+		await this.wipeSidequestRow(sidequestId, sdkId);
+	}
 
-		// Reclaim the branch's transcript in ~/.claude/projects. Sidequests run
-		// with `forkSession: true`, which copies the whole parent transcript
-		// prefix into a new file on *every* Cmd+S re-fork — left alone that
-		// grows without bound and clutters the user's `claude --resume` picker.
-		//
-		// Except when it was promoted: the promoted session's inherited
-		// messages still carry this sidequest's `session_id`, so forking again
-		// inside it routes back here (see resolveForkSource). Deleting the file
-		// would self-inflict the exact "transcript may have been deleted or
-		// cleared" failure that function's doc warns about.
-		const sdkId = run?.session.sdkSessionId;
-		if (sdkId && !run?.promoted) {
-			// Tracked rather than plain-`void`ed so the quit sweep below can
-			// actually wait for it — otherwise `app.exit(0)` cuts it off.
-			const p: Promise<void> = this.deleteSdkTranscript(
-				sdkId,
-				sidequestId,
-			).finally(() => this.pendingTranscriptDeletes.delete(p));
-			this.pendingTranscriptDeletes.add(p);
+	private async wipeSidequestRow(
+		sidequestId: string,
+		sdkSessionId: string | undefined,
+	): Promise<void> {
+		await sessionStore.deleteSession(sidequestId);
+		if (
+			sdkSessionId &&
+			!sessionStore.isSdkSessionReferenced(sdkSessionId, sidequestId)
+		) {
+			void this.deleteSdkTranscript(sdkSessionId, sidequestId);
 		}
 	}
 
-	/**
-	 * Best-effort removal of an SDK transcript from `~/.claude/projects`. No
-	 * `dir` on purpose — the SDK then searches every project directory, the
-	 * same reason `sdkForkSession` omits it in `forkFrom`.
-	 *
-	 * Deliberately never throws: this is housekeeping, and failing it should
-	 * not turn a Clear into a visible error. Gives the SDK loop a moment to
-	 * wind down first (the CLI still has the file open, and could recreate it
-	 * after an unlink), but never blocks on it — a wedged CLI must not be able
-	 * to hang the quit sweep below.
-	 */
 	private async deleteSdkTranscript(
 		sdkSessionId: string,
 		wrapperId: string,
@@ -1343,6 +1282,7 @@ export class SessionManager {
 			}
 			await sdkDeleteSession(sdkSessionId);
 		} catch (err) {
+			if (isTranscriptNotFound(err)) return;
 			console.error(
 				`[ccw] failed to delete sidequest SDK transcript ${sdkSessionId}:`,
 				err,
@@ -1350,116 +1290,118 @@ export class SessionManager {
 		}
 	}
 
-	/**
-	 * Discard every live sidequest and wait for their SDK transcripts to be
-	 * reclaimed. Called on quit: `discardSidequest` alone fires the deletion
-	 * as a floating promise, which the shutdown sequence's `app.exit(0)` would
-	 * cut off, leaking one full transcript copy per open sidequest per run.
-	 *
-	 * Bounded rather than thorough — an unreachable CLI must never be able to
-	 * hold the app open. Anything missed is an orphan in `~/.claude/projects`,
-	 * which is untidy but harmless.
-	 */
-	async discardAllSidequests(): Promise<void> {
-		const parents = [...this.sidequests.keys()];
-		if (parents.length === 0) return;
-		const sweep = (async () => {
-			await Promise.all(parents.map((p) => this.discardSidequest(p)));
-			// discardSidequest only *starts* the transcript deletions.
-			await Promise.all([...this.pendingTranscriptDeletes]);
-		})();
-		await Promise.race([
-			sweep.catch((err) =>
-				console.error("[ccw] sidequest quit sweep failed:", err),
-			),
-			new Promise((r) => setTimeout(r, SIDEQUEST_SWEEP_TIMEOUT_MS)),
-		]);
-	}
-
-	/**
-	 * Promote a sidequest into a real, persisted session: the Fork action in
-	 * the sidequest panel's message menu.
-	 *
-	 * A sidequest is already a fork, so "fork" here can't mean what it means in
-	 * the main chat. It means *keep this* — mint a persisted session carrying
-	 * the conversation through `wrapperMessageId` and leave it live so the user
-	 * can continue in it.
-	 *
-	 * The synthesized parent's transcript is the main thread's history up to
-	 * the branch point followed by the sidequest's own turns. That ordering
-	 * isn't cosmetic: it makes the promoted session's *visible* history match
-	 * its actual *SDK* context, since the sidequest was itself an SDK fork at
-	 * exactly that point.
-	 *
-	 * The sidequest itself survives — same "parent untouched" contract as
-	 * `fork()`, and discarding would silently drop the tail when the user
-	 * promoted from a non-final message.
-	 */
-	async promoteSidequest(
-		parentSessionId: string,
-		wrapperMessageId: string,
-	): Promise<ClaudeSession> {
-		// Resolve through the parent link rather than trusting a sidequest id
-		// from the renderer: a Fork click that raced a Cmd+S re-fork would
-		// otherwise promote a torn-down branch whose transcript we just deleted.
+	async detachSidequest(parentSessionId: string): Promise<ClaudeSession> {
 		const sidequestId = this.sidequests.get(parentSessionId);
-		const run = sidequestId
-			? this.sidequestRuns.get(sidequestId)
-			: undefined;
-		if (!run) {
+		const row = sidequestId ? sessionStore.getSession(sidequestId) : null;
+		if (!sidequestId || !row) {
 			throw new Error(
 				"This sidequest is no longer available — start a new one and try again.",
 			);
 		}
-		if (run.messages.length === 0 || !run.session.sdkSessionId) {
+		if (!hasConversation(row.messages)) {
+			throw new Error("Send a message in the sidequest before detaching it.");
+		}
+		this.unlinkSidequest(parentSessionId);
+		const groupId = sessionStore.getSession(parentSessionId)?.groupId;
+
+		const entry = this.sessions.get(sidequestId);
+		if (entry) {
+			entry.session.sidequestParentId = undefined;
+			entry.session.sidequestForkMessageId = undefined;
+			entry.session.groupId = groupId;
+		}
+		const { messages: _messages, ...persisted } = row;
+		const session: ClaudeSession = {
+			...persisted,
+			...(entry?.session ?? {}),
+			sidequestParentId: undefined,
+			sidequestForkMessageId: undefined,
+			groupId,
+		};
+		const title = sidequestTitle(session.title);
+		if (title !== session.title) {
+			session.title = title;
+			if (entry) entry.session.title = title;
+		}
+
+		this.send("sidequest:detached", {
+			parentSessionId,
+			sidequestId,
+			session,
+		});
+		await sessionStore.updateSession(sidequestId, {
+			sidequestParentId: undefined,
+			sidequestForkMessageId: undefined,
+			groupId,
+			title,
+		});
+		await this.attachDetachedToWorktree(sidequestId, row.worktreeId);
+		this.onSessionCreated(sidequestId, { forkedFrom: parentSessionId });
+		return session;
+	}
+
+	private async attachDetachedToWorktree(
+		sessionId: string,
+		worktreeId: string | undefined,
+	): Promise<void> {
+		if (!worktreeId) return;
+		try {
+			await worktreesStore.attachSession(worktreeId, sessionId);
+		} catch (err) {
+			console.error("[ccw] worktree attachSession (detach) failed:", err);
+		}
+	}
+
+	async promoteSidequest(
+		parentSessionId: string,
+		wrapperMessageId: string,
+	): Promise<ClaudeSession> {
+		const sidequestId = this.sidequests.get(parentSessionId);
+		if (!sidequestId) {
+			throw new Error(
+				"This sidequest is no longer available — start a new one and try again.",
+			);
+		}
+		await flushStore();
+		const row = sessionStore.getSession(sidequestId);
+		const sdkSessionId =
+			this.sessions.get(sidequestId)?.session.sdkSessionId ?? row?.sdkSessionId;
+		if (!row || row.messages.length === 0 || !sdkSessionId) {
 			throw new Error(
 				"This sidequest hasn't started yet — send a message before forking it into a session.",
 			);
 		}
 
-		// May be undefined if the main session was deleted out from under a
-		// still-running sidequest. Rare (delete discards first), but
-		// the promotion is still worth completing on the sidequest turns alone.
 		const realParent = sessionStore.getSession(parentSessionId);
 		const forkIndex =
-			realParent?.messages.findIndex((m) => m.id === run.forkMessageId) ?? -1;
+			realParent?.messages.findIndex(
+				(m) => m.id === row.sidequestForkMessageId,
+			) ?? -1;
 		const prefix =
 			realParent && forkIndex >= 0
 				? truncateThrough(realParent.messages, forkIndex)
 				: [];
 
-		// Not re-id'd here — forkFrom re-ids every copied message anyway.
 		const synthetic: ClaudeSessionFull = {
-			...run.session,
-			messages: [...prefix, ...run.messages],
+			...row,
+			sdkSessionId,
+			sidequestParentId: undefined,
+			sidequestForkMessageId: undefined,
+			messages: [...prefix, ...row.messages],
 		};
 
-		// `wrapperMessageId` is always in the sidequest half, so forkFrom's
-		// truncation yields prefix + sidequest-through-the-click. And
-		// resolveForkSource prefers the target message's own `session_id` over
-		// `parent.sdkSessionId` — which is what routes the SDK fork at the
-		// sidequest's own branch rather than the main thread's. Don't
-		// "simplify" that preference away.
-		const next = await this.forkFrom(synthetic, wrapperMessageId, {
+		return this.forkFrom(synthetic, wrapperMessageId, {
 			title: `${realParent?.title ?? "Sidequest"} (sidequest)`,
 			groupId: realParent?.groupId,
 		});
-		// Now load-bearing for discardSidequest's transcript cleanup.
-		run.promoted = true;
-		return next;
 	}
 
 	getSidequestId(parentSessionId: string): string | undefined {
 		return this.sidequests.get(parentSessionId);
 	}
 
-	/**
-	 * The main session a live sidequest was forked from, or undefined for any
-	 * other id (real sessions, discarded sidequests). Babysit mode uses this
-	 * so a session's rules also answer its sidequest's prompts.
-	 */
 	getSidequestParentId(sidequestId: string): string | undefined {
-		return this.sidequestRuns.get(sidequestId)?.parentSessionId;
+		return this.sidequestParents.get(sidequestId);
 	}
 
 	async resume(wrapperId: string): Promise<void> {
@@ -1508,6 +1450,8 @@ export class SessionManager {
 			usage:
 				persisted.usage ?? estimateUsageFromTranscript(persisted.messages),
 			scheduleId: persisted.scheduleId,
+			sidequestParentId: persisted.sidequestParentId,
+			sidequestForkMessageId: persisted.sidequestForkMessageId,
 		};
 
 		await sessionStore.updateSession(persisted.id, {
@@ -1613,24 +1557,14 @@ export class SessionManager {
 		cwd: string;
 		initialTurns: UserContentBlock[][];
 		resumeSdkSessionId: string | undefined;
-		/** Branch the resumed transcript at this SDK message uuid. Sidequests only. */
 		resumeSessionAt?: string;
-		/**
-		 * Ephemeral (sidequest) run: nothing is written to the session store and
-		 * every broadcast goes out on `sidequest:*` instead of `session:*`, so
-		 * the sidebar/inbox/badges never learn this session exists.
-		 */
-		ephemeral?: boolean;
-		/** Owning main session, echoed in the `sidequest:started` payload. */
-		parentSessionId?: string;
+		forkSession?: boolean;
 		onForkResumeFailed?: (unansweredTurns: UserContentBlock[][]) => void;
 	}): Promise<void> {
 		const { session, cwd } = cfg;
 		const id = session.id;
-		const persist = !cfg.ephemeral;
-		// `session:foo` for normal runs, `sidequest:foo` for ephemeral ones.
 		const ch = (name: string) =>
-			cfg.ephemeral ? `sidequest:${name}` : `session:${name}`;
+			session.sidequestParentId ? `sidequest:${name}` : `session:${name}`;
 
 		const turns: UserContentBlock[][] = [...cfg.initialTurns];
 		const state: {
@@ -1739,7 +1673,7 @@ export class SessionManager {
 				`[session ${id}] ${next} (turn=${d.turn} bg=${d.bg} prov=${d.prov} shells=${d.shells})`,
 			);
 			this.send(ch("status"), { sessionId: id, status: next });
-			if (persist) void sessionStore.updateSession(id, { status: next });
+			void sessionStore.updateSession(id, { status: next });
 			if (next !== "running") settleIdleWaiters(false);
 			if (next === "usage_limit") {
 				this.onUsageLimitChange(id, currentUsageLimitHit());
@@ -1849,7 +1783,6 @@ export class SessionManager {
 			settleScheduledRun,
 			queryRef,
 			done,
-			ephemeral: cfg.ephemeral,
 			// Backs `retryUsageLimit`'s in-process path: the same blocks
 			// `userStream` last handed to the SDK, i.e. exactly the turn that
 			// got cut off. See `lastTurnBlocks` above.
@@ -1858,12 +1791,7 @@ export class SessionManager {
 			syncTasks,
 			waitForIdle,
 		});
-		this.send(
-			ch("started"),
-			cfg.parentSessionId
-				? { ...session, parentSessionId: cfg.parentSessionId }
-				: session,
-		);
+		this.send(ch("started"), session);
 
 		let sdkIdCaptured = !!session.sdkSessionId;
 		let assistantReplySeen = false;
@@ -1928,78 +1856,63 @@ export class SessionManager {
 				...(cfg.resumeSdkSessionId
 					? { resume: cfg.resumeSdkSessionId }
 					: {}),
-				// Sidequest: branch the resumed transcript at a specific message
-				// and fork it into its own SDK session, leaving the parent's
-				// untouched.
-				//
-				// The branch *is* persisted to ~/.claude/projects (no
-				// `persistSession: false`), even though the sidequest is
-				// ephemeral everywhere else. `sdkForkSession` can only read a
-				// transcript from disk, so promoting a sidequest into a real
-				// session (promoteSidequest) is impossible without it.
-				// discardSidequest deletes the file again, so an un-promoted
-				// sidequest still leaves nothing behind.
 				...(cfg.resumeSessionAt
 					? { resumeSessionAt: cfg.resumeSessionAt }
 					: {}),
-				...(cfg.ephemeral ? { forkSession: true } : {}),
+				...(cfg.forkSession ? { forkSession: true } : {}),
 				...(session.scheduleId
 					? this.scheduledRunOptions(session, session.scheduleId)
 					: this.scheduleControlOptions()),
-				...(persist
-					? {
-						hooks: {
-							PreToolUse: [
-								{
-									hooks: [
-										async (input) => {
-											if (input.hook_event_name === "PreToolUse" && input.tool_name === "Bash") {
-												this.bashStarts.set(input.tool_use_id, Date.now());
-											}
-											return {};
-										},
-									],
-								},
-							],
-							PostToolUse: [
-								{
-									hooks: [
-										async (input) => {
-											if (input.hook_event_name === "PostToolUse") {
-												const dir = editTarget(input.tool_name, input.tool_input, input.cwd);
-												if (dir) this.noteWorkDir(id, dir);
-												else this.noteBashWrites(id, input.tool_use_id, input.tool_name, input.tool_input, input.cwd);
-											}
-											return {};
-										},
-									],
-								},
-							],
-							PostToolUseFailure: [
-								{
-									hooks: [
-										async (input) => {
-											if (input.hook_event_name === "PostToolUseFailure") {
-												this.noteBashWrites(id, input.tool_use_id, input.tool_name, input.tool_input, input.cwd);
-											}
-											return {};
-										},
-									],
-								},
-							],
-							CwdChanged: [
-								{
-									hooks: [
-										async (input) => {
-											if (input.hook_event_name === "CwdChanged") this.noteWorkDir(id, input.new_cwd);
-											return {};
-										},
-									],
+				hooks: {
+					PreToolUse: [
+						{
+							hooks: [
+								async (input) => {
+									if (input.hook_event_name === "PreToolUse" && input.tool_name === "Bash") {
+										this.bashStarts.set(input.tool_use_id, Date.now());
+									}
+									return {};
 								},
 							],
 						},
-					}
-					: {}),
+					],
+					PostToolUse: [
+						{
+							hooks: [
+								async (input) => {
+									if (input.hook_event_name === "PostToolUse") {
+										const dir = editTarget(input.tool_name, input.tool_input, input.cwd);
+										if (dir) this.noteWorkDir(id, dir);
+										else this.noteBashWrites(id, input.tool_use_id, input.tool_name, input.tool_input, input.cwd);
+									}
+									return {};
+								},
+							],
+						},
+					],
+					PostToolUseFailure: [
+						{
+							hooks: [
+								async (input) => {
+									if (input.hook_event_name === "PostToolUseFailure") {
+										this.noteBashWrites(id, input.tool_use_id, input.tool_name, input.tool_input, input.cwd);
+									}
+									return {};
+								},
+							],
+						},
+					],
+					CwdChanged: [
+						{
+							hooks: [
+								async (input) => {
+									if (input.hook_event_name === "CwdChanged") this.noteWorkDir(id, input.new_cwd);
+									return {};
+								},
+							],
+						},
+					],
+				},
 			};
 
 			const q = query({ prompt: userStream(), options });
@@ -2022,18 +1935,13 @@ export class SessionManager {
 						if (typeof u?.totalTokens !== "number") return;
 						if (session.contextTokens === u.totalTokens) return;
 						session.contextTokens = u.totalTokens;
-						// `ch()` keeps a sidequest on `sidequest:patch` — a
-						// `session:patch` for an ephemeral id would mint a ghost
-						// sidebar row (same rule as the model-fallback patch).
 						this.send(ch("patch"), {
 							sessionId: id,
 							contextTokens: u.totalTokens,
 						});
-						if (persist) {
-							void sessionStore.updateSession(id, {
-								contextTokens: u.totalTokens,
-							});
-						}
+						void sessionStore.updateSession(id, {
+							contextTokens: u.totalTokens,
+						});
 					})
 					.catch(() => {
 						// Control request unsupported (older CLI) or the query is
@@ -2057,7 +1965,7 @@ export class SessionManager {
 				processUsage = cumulative;
 				session.usage = usage;
 				this.send(ch("patch"), { sessionId: id, usage });
-				if (persist) void sessionStore.updateSession(id, { usage });
+				void sessionStore.updateSession(id, { usage });
 			};
 
 			for await (const msg of q) {
@@ -2148,12 +2056,10 @@ export class SessionManager {
 						);
 						session.model = undefined;
 						session.modelChangedAt = Date.now();
-						if (persist) {
-							void sessionStore.updateSession(id, {
-								model: undefined,
-								modelChangedAt: session.modelChangedAt,
-							});
-						}
+						void sessionStore.updateSession(id, {
+							model: undefined,
+							modelChangedAt: session.modelChangedAt,
+						});
 						// Patch so the footer chip and picker both read
 						// "Default" instead of a model that never ran. `ch()`
 						// keeps a sidequest on `sidequest:patch` — a
@@ -2215,21 +2121,11 @@ export class SessionManager {
 					if (sid) {
 						session.sdkSessionId = sid;
 						sdkIdCaptured = true;
-						if (persist) {
-							// Broadcast before persisting: the renderer gates
-							// features on `sdkSessionId` (sidequests, `canChat`),
-							// and `session:started` fired before this id existed —
-							// without a patch the renderer never learns it and
-							// those features stay dead until an app reload.
-							// Ephemeral sidequests stay inside the `persist`
-							// guard: a `session:patch` for a sidequest id would
-							// lazy-create a ghost sidebar row via `upsertSession`.
-							this.send("session:patch", {
-								sessionId: id,
-								sdkSessionId: sid,
-							});
-							void sessionStore.updateSession(id, { sdkSessionId: sid });
-						}
+						this.send(ch("patch"), {
+							sessionId: id,
+							sdkSessionId: sid,
+						});
+						void sessionStore.updateSession(id, { sdkSessionId: sid });
 					}
 				}
 
@@ -2333,9 +2229,7 @@ export class SessionManager {
 						session.model = observed;
 						// `modelChangedAt` is deliberately left alone: it marks
 						// *user intent* and gates the pending-label window.
-						if (persist) {
-							void sessionStore.updateSession(id, { model: observed });
-						}
+						void sessionStore.updateSession(id, { model: observed });
 						this.send(ch("patch"), { sessionId: id, model: observed });
 					}
 				}
@@ -2344,15 +2238,7 @@ export class SessionManager {
 					sessionId: id,
 					message: sessionMessage,
 				});
-				if (persist) {
-					this.persistMessage(id, sessionMessage);
-				} else {
-					// A sidequest has no store row, so this map is main's only
-					// copy of the transcript — and promoteSidequest needs it to
-					// build the promoted session's history. Same object, same
-					// id, as the one the renderer just received.
-					this.sidequestRuns.get(id)?.messages.push(sessionMessage);
-				}
+				this.persistMessage(id, sessionMessage);
 			}
 
 			if (abort.signal.aborted) {
@@ -2363,12 +2249,10 @@ export class SessionManager {
 				this.send(ch("cancelled"), {
 					sessionId: id,
 				});
-				if (persist) {
-					void sessionStore.updateSession(id, {
-						status: "cancelled",
-						finishedAt: session.finishedAt,
-					});
-				}
+				void sessionStore.updateSession(id, {
+					status: "cancelled",
+					finishedAt: session.finishedAt,
+				});
 			} else {
 				// A clean loop exit still might not mean the turn actually
 				// finished — the SDK reports a usage-limit cutoff as a normal
@@ -2386,12 +2270,10 @@ export class SessionManager {
 				this.send(ch(hitUsageLimit ? "usage_limit" : "done"), {
 					sessionId: id,
 				});
-				if (persist) {
-					void sessionStore.updateSession(id, {
-						status: session.status,
-						finishedAt: session.finishedAt,
-					});
-				}
+				void sessionStore.updateSession(id, {
+					status: session.status,
+					finishedAt: session.finishedAt,
+				});
 			}
 		} catch (err: unknown) {
 			if (
@@ -2416,13 +2298,11 @@ export class SessionManager {
 				sessionId: id,
 				error: session.error,
 			});
-			if (persist) {
-				void sessionStore.updateSession(id, {
-					status: "errored",
-					finishedAt: session.finishedAt,
-					error: session.error,
-				});
-			}
+			void sessionStore.updateSession(id, {
+				status: "errored",
+				finishedAt: session.finishedAt,
+				error: session.error,
+			});
 		} finally {
 			if (sweepTimer) clearInterval(sweepTimer);
 			// The SDK loop is over — whatever the CLI had running died with
@@ -2456,11 +2336,7 @@ export class SessionManager {
 		const entry = this.sessions.get(sessionId);
 		if (!entry) throw new Error(`No active session ${sessionId}`);
 
-		// Sidequests: no title derivation (their title is the parent's), no
-		// store append, no branch checkpoint. The user turn is broadcast from
-		// here rather than appended optimistically in the renderer, so the
-		// panel's transcript is fed entirely by `sidequest:*` events.
-		if (entry.ephemeral) {
+		if (this.isSidequest(sessionId)) {
 			entry.pushTurn(blocks);
 			const userMessage: SessionMessage = {
 				id: randomUUID(),
@@ -2471,10 +2347,7 @@ export class SessionManager {
 				},
 				ts: Date.now(),
 			};
-			// Kept in main's copy of the transcript too — the id has to be the
-			// same one the renderer sees, because a Fork click sends a
-			// SessionMessage.id back for promoteSidequest to look up.
-			this.sidequestRuns.get(sessionId)?.messages.push(userMessage);
+			this.persistMessage(sessionId, userMessage);
 			this.send("sidequest:message", {
 				sessionId,
 				message: userMessage,
@@ -2560,15 +2433,9 @@ export class SessionManager {
 			ts: Date.now(),
 		};
 
-		// Checked on the id as well as the entry, not just `entry.ephemeral`:
-		// on the Stop path the sidequest's SDK loop may already have exited and
-		// deleted itself from `this.sessions`, and taking the persisted branch
-		// with a sidequest id would drop the message on the floor (both the
-		// store and the renderer no-op on an unknown session).
-		const entry = this.sessions.get(sessionId);
-		if (entry?.ephemeral || isSidequestId(sessionId)) {
-			this.sidequestRuns.get(sessionId)?.messages.push(message);
+		if (this.isSidequest(sessionId)) {
 			this.send("sidequest:message", { sessionId, message });
+			this.persistMessage(sessionId, message);
 			return;
 		}
 
@@ -2596,11 +2463,7 @@ export class SessionManager {
 	 */
 	snapshotBranchCheckpoint(sessionId: string): void {
 		const entry = this.sessions.get(sessionId);
-		// Sidequests have no persisted row and no branch chip; writing here
-		// would emit a `session:patch` that lazy-creates a ghost sidebar row.
-		// Reachable via PermissionBroker.onUserCheckpoint when the user answers
-		// a permission prompt inside the sidequest panel.
-		if (entry?.ephemeral) return;
+		if (this.isSidequest(sessionId)) return;
 		const source = entry?.session ?? sessionStore.getSession(sessionId);
 		if (!source) return;
 		const cwd = resolveWorkingCheckout(source);
@@ -2680,7 +2543,7 @@ export class SessionManager {
 
 	private async setWorkingCheckout(sessionId: string, checkout: string): Promise<void> {
 		const entry = this.sessions.get(sessionId);
-		if (entry?.ephemeral) return;
+		if (this.isSidequest(sessionId)) return;
 		const source = entry?.session ?? sessionStore.getSession(sessionId);
 		if (!source || source.activeCheckout === checkout) return;
 		const branch = await getCurrentBranch(checkout);
@@ -2712,7 +2575,8 @@ export class SessionManager {
 		const entry = this.sessions.get(sessionId);
 		const source = entry?.session ?? sessionStore.getSession(sessionId);
 		if (!source) return;
-		if (!source.activeCheckout && !entry?.ephemeral) {
+		if (this.isSidequest(sessionId)) return;
+		if (!source.activeCheckout) {
 			await this.backfillWorkingCheckout(sessionId, source.sdkSessionId);
 			const filled = this.sessions.get(sessionId)?.session ?? sessionStore.getSession(sessionId);
 			if (filled?.activeCheckout) return;
@@ -2792,20 +2656,11 @@ export class SessionManager {
 				console.error("[ccw] setPermissionMode failed:", err);
 			}
 		}
-		// Sidequest: apply to the live query only. Reached from the panel's
-		// own mode toggle and from the ExitPlanMode auto-flip in canUseTool.
-		// Persisting or broadcasting `session:patch` would mint a ghost sidebar
-		// row, so the panel's store is the only record — `sidequest:patch`
-		// keeps it in sync. Checked on the id, not just `entry.ephemeral`, so a
-		// late call after the SDK loop tore its entry down can't fall through
-		// to the persist path below; in that case we also stay silent, because
-		// with no live query there is nothing we actually applied to announce.
-		if (entry?.ephemeral || isSidequestId(sessionId)) {
-			if (entry) this.send("sidequest:patch", { sessionId, mode });
-			return;
-		}
+		const channel = this.isSidequest(sessionId)
+			? "sidequest:patch"
+			: "session:patch";
 		await sessionStore.updateSession(sessionId, { mode });
-		this.send("session:patch", { sessionId, mode });
+		this.send(channel, { sessionId, mode });
 	}
 
 	/**
@@ -2823,11 +2678,8 @@ export class SessionManager {
 	 * most needs the re-assert to land. One redundant control request per
 	 * pick is a fair price for "clicking the model always works".
 	 *
-	 * Sidequests take the same ephemeral branch as `setMode`: the live query is
-	 * re-pointed, but the change is announced on `sidequest:patch` instead of
-	 * `session:patch`. The renderer's `upsertSession` lazy-creates rows from
-	 * any `session:*` payload, so leaking one here would mint a ghost sidebar
-	 * entry for a session that has no on-disk record.
+	 * Sidequests announce the change on `sidequest:patch` instead of
+	 * `session:patch`, so the sidebar never sees them.
 	 */
 	async setModel(sessionId: string, model: string | undefined): Promise<void> {
 		const modelChangedAt = Date.now();
@@ -2850,14 +2702,11 @@ export class SessionManager {
 				console.error("[ccw] setModel failed:", err);
 			}
 		}
-		if (entry?.ephemeral || isSidequestId(sessionId)) {
-			if (entry) {
-				this.send("sidequest:patch", { sessionId, model, modelChangedAt });
-			}
-			return;
-		}
+		const channel = this.isSidequest(sessionId)
+			? "sidequest:patch"
+			: "session:patch";
 		await sessionStore.updateSession(sessionId, { model, modelChangedAt });
-		this.send("session:patch", { sessionId, model, modelChangedAt });
+		this.send(channel, { sessionId, model, modelChangedAt });
 	}
 
 	/**
@@ -3005,10 +2854,6 @@ export class SessionManager {
 
 	waitForIdle(sessionId: string): Promise<void> {
 		return this.sessions.get(sessionId)?.waitForIdle() ?? Promise.resolve();
-	}
-
-	isEphemeral(sessionId: string): boolean {
-		return this.sessions.get(sessionId)?.ephemeral === true;
 	}
 
 	cancel(sessionId: string) {

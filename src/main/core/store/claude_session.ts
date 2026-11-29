@@ -130,8 +130,27 @@ export type SessionPatch = Partial<
 		| "usage"
 		| "groupId"
 		| "scheduleId"
+		| "sidequestParentId"
+		| "sidequestForkMessageId"
 	>
 >;
+
+export function isSdkSessionReferenced(
+	sdkSessionId: string,
+	exceptId: string,
+): boolean {
+	assertInitialized();
+	for (const [id, s] of Object.entries(db.items)) {
+		if (id === exceptId) continue;
+		if (s.sdkSessionId === sdkSessionId) return true;
+		for (const m of s.messages) {
+			if ((m.content as { session_id?: unknown } | null)?.session_id === sdkSessionId) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
 
 export async function updateSession(
 	id: string,

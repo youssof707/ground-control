@@ -70,6 +70,8 @@ const claude = {
 	}) => ipcRenderer.invoke("sidequest:start", input),
 	discardSidequest: (parentSessionId: string) =>
 		ipcRenderer.invoke("sidequest:discard", parentSessionId),
+	detachSidequest: (parentSessionId: string) =>
+		ipcRenderer.invoke("sidequest:detach", parentSessionId),
 	promoteSidequest: (parentSessionId: string, messageId: string) =>
 		ipcRenderer.invoke("sidequest:promote", { parentSessionId, messageId }),
 	setSessionMode: (sessionId: string, mode: SessionMode) =>

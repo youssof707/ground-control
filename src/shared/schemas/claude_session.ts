@@ -201,6 +201,8 @@ export const ClaudeSessionSchema = z.object({
 	 * "ungrouped" in the sidebar. */
 	groupId: z.string().optional(),
 	scheduleId: z.string().optional(),
+	sidequestParentId: z.string().optional(),
+	sidequestForkMessageId: z.string().optional(),
 });
 export type ClaudeSession = z.infer<typeof ClaudeSessionSchema>;
 

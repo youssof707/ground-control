@@ -2,9 +2,9 @@ import type { ClaudeSessionFull } from "../schemas/claude_session";
 
 /**
  * The only three fields model derivation actually reads. Declared as a
- * structural subset rather than `ClaudeSessionFull` so ephemeral sessions —
- * sidequests, which have no store row and therefore no full session object —
- * can reuse the same derivation as the main chat's footer label and picker.
+ * structural subset rather than `ClaudeSessionFull` so sidequests, which the
+ * renderer keeps outside the sessions store, can reuse the same derivation
+ * as the main chat's footer label and picker.
  */
 export type ModelDerivable = Pick<
 	ClaudeSessionFull,
