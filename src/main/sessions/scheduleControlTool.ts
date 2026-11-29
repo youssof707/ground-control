@@ -180,7 +180,7 @@ async function guarded(run: () => Promise<unknown> | unknown) {
 }
 
 const fields = {
-	name: z.string().describe("Short name shown in the Tasks widget"),
+	name: z.string().describe("Short name shown in the Scheduled Jobs widget"),
 	prompt: z.string().min(1).describe("What Claude is asked to do on each run"),
 	folder: z
 		.string()
@@ -256,7 +256,7 @@ function scheduleTools(deps: ScheduleControlDeps) {
 			async ({ id, ...patch }) =>
 				guarded(async () => {
 					const current = deps.get(id);
-					if (!current) throw new Error("Task not found");
+					if (!current) throw new Error("Scheduled job not found");
 					return describeSchedule(
 						await deps.update(mergeUpdate(current, patch)),
 					);
@@ -269,7 +269,7 @@ function scheduleTools(deps: ScheduleControlDeps) {
 			async ({ id }) =>
 				guarded(async () => {
 					const current = deps.get(id);
-					if (!current) throw new Error("Task not found");
+					if (!current) throw new Error("Scheduled job not found");
 					await deps.remove(id);
 					return { deleted: describeSchedule(current) };
 				}),
@@ -282,7 +282,7 @@ function scheduleTools(deps: ScheduleControlDeps) {
 				guarded(async () => {
 					await deps.runNow(id);
 					const current = deps.get(id);
-					if (!current) throw new Error("Task not found");
+					if (!current) throw new Error("Scheduled job not found");
 					return { started: describeSchedule(current) };
 				}),
 		),

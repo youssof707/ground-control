@@ -10,7 +10,7 @@ import { Switch } from "../../../design/Switch";
 import { promptPreview } from "./ShortcutForm";
 
 export function scheduleLabel(s: Schedule): string {
-	return s.title.trim() || promptPreview(s.prompt) || "Untitled task";
+	return s.title.trim() || promptPreview(s.prompt) || "Untitled scheduled job";
 }
 
 export function SchedulesPanel({
@@ -38,7 +38,7 @@ export function SchedulesPanel({
 					color: T.textMute,
 				}}
 			>
-				No tasks yet.
+				No scheduled jobs yet.
 			</div>
 		);
 	}
@@ -216,7 +216,7 @@ function ScheduleRow({
 				style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}
 			>
 				<Switch
-					label={schedule.enabled ? "Turn task off" : "Turn task on"}
+					label={schedule.enabled ? "Turn scheduled job off" : "Turn scheduled job on"}
 					checked={schedule.enabled}
 					onChange={(next) => void setEnabled(next)}
 				/>
@@ -305,7 +305,7 @@ function ScheduleMenu({
 				onClick={toggle}
 				aria-haspopup="menu"
 				aria-expanded={anchor !== null}
-				aria-label="Task actions"
+				aria-label="Scheduled job actions"
 				style={{
 					display: "inline-flex",
 					alignItems: "center",

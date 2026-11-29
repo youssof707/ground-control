@@ -153,7 +153,7 @@ export function SchedulerWidget({
 						<ClockIcon />
 					</span>
 				</IconSlot>
-				<span style={{ flexShrink: 0 }}>Tasks</span>
+				<span style={{ flexShrink: 0 }}>Scheduled Jobs</span>
 				{counts.armed > 0 ? (
 					<span
 						style={{

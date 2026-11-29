@@ -114,12 +114,12 @@ export function App() {
 					</FeaturePanel>
 
 					<FeaturePanel
-						id="tasks"
-						title="Tasks"
+						id="scheduled-jobs"
+						title="Scheduled Jobs"
 						lead="Run Claude on a timer."
 						body="Give it a prompt, a folder, and when to run. Each run reports back with a green, yellow, or red status and one line."
 						bullets={["Daily, every N minutes or hours, or once.", "Wakes the Mac to run on time."]}
-						hint={<Shortcut keys="⌘⇧S" label="Open tasks" />}
+						hint={<Shortcut keys="⌘⇧S" label="Open scheduled jobs" />}
 						glow={[glows.ok, glows.warn, glows.accent]}
 						canvas={{ width: 700, height: 540 }}
 					>

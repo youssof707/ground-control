@@ -89,7 +89,7 @@ export async function updateSchedule(
 ): Promise<Schedule> {
 	const input = UpdateScheduleInputSchema.parse(raw);
 	const current = schedulesStore.get(input.id);
-	if (!current) throw new Error("Task not found");
+	if (!current) throw new Error("Scheduled job not found");
 	const prompt = await validPrompt(input.prompt, input.cwd);
 	const now = Date.now();
 	const timingChanged = kindKey(current.kind) !== kindKey(input.kind);
@@ -116,7 +116,7 @@ export async function updateSchedule(
 		nextFireAt,
 		lastError: undefined,
 	});
-	if (!updated) throw new Error("Task not found");
+	if (!updated) throw new Error("Scheduled job not found");
 	runner.upsert(updated);
 	pushSchedules();
 	return updated;

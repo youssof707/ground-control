@@ -382,7 +382,7 @@ export function ScheduleFormFields({
 						disabled={disabled}
 					/>
 					<span style={{ fontSize: 11, color: T.textFaint }}>
-						When off, the sidebar only shows this task while it's unread
+						When off, the sidebar only shows this scheduled job while it's unread
 						or open.
 					</span>
 				</div>

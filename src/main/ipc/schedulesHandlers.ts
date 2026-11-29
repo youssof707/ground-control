@@ -29,12 +29,12 @@ export function registerSchedulesHandlers(runner: ScheduleRunner): void {
 		"schedules:setEnabled",
 		async (_e, { id, enabled }: { id: string; enabled: boolean }) => {
 			const current = schedulesStore.get(id);
-			if (!current) throw new Error("Task not found");
+			if (!current) throw new Error("Scheduled job not found");
 			const now = Date.now();
 			let patch: Parameters<typeof schedulesStore.update>[1];
 			if (enabled) {
 				if (current.kind.type === "once" && current.kind.at <= now) {
-					throw new Error("This time has passed. Edit the task first.");
+					throw new Error("This time has passed. Edit the scheduled job first.");
 				}
 				patch = {
 					enabled: true,
@@ -45,7 +45,7 @@ export function registerSchedulesHandlers(runner: ScheduleRunner): void {
 				patch = { enabled: false, nextFireAt: undefined };
 			}
 			const updated = await schedulesStore.update(id, patch);
-			if (!updated) throw new Error("Task not found");
+			if (!updated) throw new Error("Scheduled job not found");
 			runner.upsert(updated);
 			push();
 			return updated;
@@ -61,7 +61,7 @@ export function registerSchedulesHandlers(runner: ScheduleRunner): void {
 			const updated = await schedulesStore.update(id, {
 				alwaysShowStatus: alwaysShowStatus === true,
 			});
-			if (!updated) throw new Error("Task not found");
+			if (!updated) throw new Error("Scheduled job not found");
 			runner.upsert(updated);
 			push();
 			return updated;
