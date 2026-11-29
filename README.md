@@ -40,14 +40,14 @@ Website: https://ground-control-eosin.vercel.app
 
 **Background work, listed.** Shell commands, agents, and workflows that are still running, with how long they've been going. Stop any of them from the list.
 
-## Tasks
+## Scheduled Jobs
 
 **Run Claude on a timer.** Give it a prompt, a folder, and when to run. Each run reports back with a green, yellow, or red status and one line.
 
 - Daily, every N minutes or hours, or once.
 - Wakes the Mac to run on time.
 
-`⌘⇧S` opens tasks.
+`⌘⇧S` opens scheduled jobs.
 
 ## Terminals
 

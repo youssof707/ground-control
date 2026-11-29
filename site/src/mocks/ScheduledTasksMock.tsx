@@ -20,7 +20,7 @@ export function ScheduledTasksMock() {
 					<IconSlot>
 						<ClockIcon />
 					</IconSlot>
-					<span className="text-gc-text">Tasks</span>
+					<span className="text-gc-text">Scheduled Jobs</span>
 					<span className="-ml-0.5 font-mono text-[11px] text-gc-text-mute">4</span>
 				</div>
 				{rows.map((r) => (
@@ -36,7 +36,7 @@ export function ScheduledTasksMock() {
 				))}
 			</div>
 			<Lifted className="absolute top-0 right-0 w-[436px]">
-				<ModalCard width={420} title="Edit task">
+				<ModalCard width={420} title="Edit scheduled job">
 					<div className="flex flex-col gap-3">
 						<Field label="Name (optional)">
 							<Input value="Sentry triage" />

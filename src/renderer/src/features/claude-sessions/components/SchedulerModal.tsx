@@ -157,10 +157,10 @@ function SchedulerDialog({
 
 	const title =
 		view.kind === "list"
-			? "Tasks"
+			? "Scheduled Jobs"
 			: view.kind === "create"
-				? "New task"
-				: "Edit task";
+				? "New scheduled job"
+				: "Edit scheduled job";
 
 	return (
 		<>
@@ -238,7 +238,7 @@ function SchedulerDialog({
 									onClick={openCreate}
 									style={{ marginRight: "auto" }}
 								>
-									New task
+									New scheduled job
 								</button>
 								<button className="btn" onClick={onClose}>
 									Done
@@ -270,7 +270,7 @@ function SchedulerDialog({
 			<ModelPickerModal
 				open={modelPickerOpen}
 				effectiveModel={draft.model}
-				subtitle="Used for every run of this task."
+				subtitle="Used for every run of this scheduled job."
 				focusComposerAfterSelect={false}
 				onSelect={(model) => setDraft((d) => ({ ...d, model }))}
 				onClose={() => setModelPickerOpen(false)}

@@ -1,6 +1,6 @@
 # Schedules
 
-The UI calls these "Tasks" (sidebar widget, modal, shortcut label). Code, IPC and storage keep the `schedule` name.
+The UI calls these "Scheduled Jobs" (sidebar widget, modal, shortcut label). Code, IPC and storage keep the `schedule` name.
 
 A schedule's `kind` is one of: `once` (a single date and time), `repeat` (every N minutes
 or hours), `daily` (one time every day), or `weekly` (one time on chosen weekdays, e.g. Mon,
@@ -76,7 +76,7 @@ listing shows them. It cannot see or change babysit settings, enabled, or Always
 app's default babysit config, like the form does. `delete_schedule` does what the card's Delete
 does (`removeSchedule` in `scheduleMutations.ts`): the task goes away and its last session stays.
 `run_schedule_now` does what Run now does (`ScheduleRunner.runNow`): it prunes the previous
-session and starts a new one, and fails with "This task is already running" while a run is in
+session and starts a new one, and fails with "This scheduled job is already running" while a run is in
 progress, so a scheduled session cannot re-run its own task. Unlike the button, it never
 navigates the UI. Every tool except listing tells Claude to use it only when the user or the
 task's own prompt explicitly asks. The UI and the tools share validation and mutations in
