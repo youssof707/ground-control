@@ -23,6 +23,8 @@ import { useSchedulesStore } from "../stores/useSchedulesStore";
 import type { Schedule } from "@shared/schemas/schedules";
 import { useSkillsStore } from "../stores/useSkillsStore";
 import { useSidequestsStore } from "../stores/useSidequestsStore";
+import { useQueuedMessagesStore } from "../stores/useQueuedMessagesStore";
+import { SESSION_HOLD_QUEUE_CHANNEL } from "@shared/remote";
 import {
 	useRateLimitStore,
 	type RateLimitSnapshot,
@@ -373,6 +375,10 @@ export function useSessionsBootstrap() {
 			window.claude.on("permission:resolved", (p) => {
 				const { requestId } = p as { requestId: string };
 				removePermission(requestId);
+			}),
+			window.claude.on(SESSION_HOLD_QUEUE_CHANNEL, (p) => {
+				const { sessionId } = p as { sessionId: string };
+				useQueuedMessagesStore.getState().hold(sessionId);
 			}),
 			// Babysit mode switched on, edited or off for a session — from
 			// the modal, or by main clearing it on delete.

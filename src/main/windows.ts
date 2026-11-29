@@ -2,6 +2,16 @@ import { BrowserWindow } from "electron";
 
 const windows = new Set<BrowserWindow>();
 let lastFocused: BrowserWindow | null = null;
+const broadcastTaps = new Set<(channel: string, payload: unknown) => void>();
+
+export function addBroadcastTap(
+	tap: (channel: string, payload: unknown) => void,
+): () => void {
+	broadcastTaps.add(tap);
+	return () => {
+		broadcastTaps.delete(tap);
+	};
+}
 
 export function register(win: BrowserWindow): void {
 	windows.add(win);
@@ -41,6 +51,13 @@ export function broadcast(
 	payload: unknown,
 	exceptWebContentsId?: number,
 ): void {
+	for (const tap of broadcastTaps) {
+		try {
+			tap(channel, payload);
+		} catch (err) {
+			console.error("[ccw] broadcast tap failed:", err);
+		}
+	}
 	for (const win of getAll()) {
 		if (
 			exceptWebContentsId !== undefined &&

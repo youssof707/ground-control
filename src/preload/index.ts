@@ -24,6 +24,7 @@ import type {
 	UpdateScheduleInput,
 } from "../shared/schemas/schedules";
 import { SCM_PORT_MESSAGE } from "../shared/schemas/source_control";
+import { REMOTE_IPC } from "../shared/remote";
 
 const api = {};
 
@@ -241,6 +242,19 @@ const claude = {
 		ipcRenderer.send("terminals:write", id, data),
 	resizeTerminal: (id: string, cols: number, rows: number) =>
 		ipcRenderer.send("terminals:resize", id, cols, rows),
+	remote: {
+		getState: () => ipcRenderer.invoke(REMOTE_IPC.getState),
+		setEnabled: (enabled: boolean) =>
+			ipcRenderer.invoke(REMOTE_IPC.setEnabled, enabled),
+		resetPairing: () => ipcRenderer.invoke(REMOTE_IPC.resetPairing),
+		onChanged: (fn: (state: unknown) => void) => {
+			const listener = (_e: IpcRendererEvent, state: unknown) => fn(state);
+			ipcRenderer.on(REMOTE_IPC.changed, listener);
+			return () => {
+				ipcRenderer.removeListener(REMOTE_IPC.changed, listener);
+			};
+		},
+	},
 	on: (channel: string, fn: (payload: unknown) => void) => {
 		const listener = (_e: IpcRendererEvent, payload: unknown) => fn(payload);
 		ipcRenderer.on(channel, listener);

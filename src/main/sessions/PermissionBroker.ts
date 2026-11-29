@@ -122,6 +122,12 @@ export class PermissionBroker {
 		return [...this.pending.values()].map((e) => e.request);
 	}
 
+	respond(decision: PermissionDecision): boolean {
+		if (!this.pending.has(decision.requestId)) return false;
+		this.handleResponse(decision);
+		return true;
+	}
+
 	hasPendingFor(sessionId: string): boolean {
 		for (const entry of this.pending.values()) {
 			if (entry.request.sessionId === sessionId) return true;

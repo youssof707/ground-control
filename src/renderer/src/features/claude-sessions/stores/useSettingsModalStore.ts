@@ -5,6 +5,7 @@ export type SettingsTab =
 	| "babysitter"
 	| "hooks"
 	| "mcp"
+	| "remote"
 	| "developer";
 
 interface State {

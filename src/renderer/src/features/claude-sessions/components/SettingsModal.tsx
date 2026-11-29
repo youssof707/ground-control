@@ -20,6 +20,7 @@ import { ModelPickerModal } from "./ModelPickerModal";
 import { McpServersPanel } from "./McpServersPanel";
 import { DeveloperPanel } from "./DeveloperPanel";
 import { HooksPanel } from "./HooksPanel";
+import { RemoteAccessPanel } from "../../remote-access/RemoteAccessPanel";
 import { Section } from "./SettingsSection";
 import {
 	useSettingsModalStore,
@@ -145,6 +146,7 @@ function SettingsDialog({
 							},
 							{ id: "hooks", label: "Hooks" },
 							{ id: "mcp", label: "MCP servers" },
+							{ id: "remote", label: "Remote" },
 							{ id: "developer", label: "Developer" },
 						]}
 					/>
@@ -169,6 +171,8 @@ function SettingsDialog({
 							<HooksPanel />
 						) : tab === "mcp" ? (
 							<McpServersPanel initialCwd={initialMcpCwd} />
+						) : tab === "remote" ? (
+							<RemoteAccessPanel />
 						) : tab === "developer" ? (
 							<DeveloperPanel />
 						) : (
