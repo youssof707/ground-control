@@ -23,6 +23,7 @@ import {
 } from "./core/store/app_settings";
 import { resolveDataDir } from "./core/store/data_dir";
 import { registerSessionsHandlers } from "./ipc/sessionsHandlers";
+import { whenTerminalsClosed } from "./ipc/terminalsHandlers";
 import { cleanupDuplicateInstalls } from "./updater";
 import type { SessionManager } from "./sessions/SessionManager";
 import { cancelAllWakes } from "./sessions/wakeScheduler";
@@ -411,6 +412,7 @@ app.on("will-quit", (event) => {
 			console.error("[ccw] error discarding sidequests:", err);
 		}
 		await flushActivityLog();
+		await whenTerminalsClosed();
 		app.exit(0);
 	})();
 });

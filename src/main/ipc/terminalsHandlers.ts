@@ -12,6 +12,12 @@ import {
 import { TerminalManager } from "../terminals/TerminalManager";
 import { broadcast } from "../windows";
 
+let terminalsClosed: Promise<void> = Promise.resolve();
+
+export function whenTerminalsClosed(): Promise<void> {
+	return terminalsClosed;
+}
+
 export function registerTerminalsHandlers(): void {
 	const manager = new TerminalManager({
 		data: (event) => broadcast("terminals:data", event),
@@ -98,6 +104,6 @@ export function registerTerminalsHandlers(): void {
 				console.error("[terminals] save failed:", err);
 			}
 		}
-		manager.disposeAll();
+		terminalsClosed = manager.disposeAll();
 	});
 }

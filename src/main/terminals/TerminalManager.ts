@@ -23,6 +23,8 @@ const MAX_NAME_CHARS = 80;
 const SCREEN_SCROLLBACK = 200;
 const STARTUP_QUIET_MS = 300;
 const STARTUP_MAX_WAIT_MS = 5000;
+const SHUTDOWN_KILL_MS = 1000;
+const SHUTDOWN_GIVE_UP_MS = 2000;
 
 interface TerminalEntry {
 	pty: IPty;
@@ -375,12 +377,17 @@ export class TerminalManager {
 		this.emitChanged();
 	}
 
-	disposeAll(): void {
+	disposeAll(): Promise<void> {
 		if (this.changedTimer) clearTimeout(this.changedTimer);
 		this.changedTimer = null;
 		this.stopForegroundPolling();
-		for (const entry of this.entries.values()) this.disposeEntry(entry);
+		const exits: Promise<void>[] = [];
+		for (const entry of this.entries.values()) {
+			if (isAlive(entry)) exits.push(waitForExit(entry.pty));
+			this.disposeEntry(entry);
+		}
 		this.entries.clear();
+		return Promise.all(exits).then(() => undefined);
 	}
 
 	private disposeEntry(entry: TerminalEntry): void {
@@ -493,6 +500,25 @@ export class TerminalManager {
 
 function groupLastUsedAt(group: TerminalEntry[]): number {
 	return Math.max(0, ...group.map((entry) => entry.info.lastUsedAt));
+}
+
+function waitForExit(pty: IPty): Promise<void> {
+	return new Promise((resolve) => {
+		const finish = () => {
+			clearTimeout(escalate);
+			clearTimeout(giveUp);
+			resolve();
+		};
+		const escalate = setTimeout(() => {
+			try {
+				pty.kill("SIGKILL");
+			} catch {
+				finish();
+			}
+		}, SHUTDOWN_KILL_MS);
+		const giveUp = setTimeout(finish, SHUTDOWN_GIVE_UP_MS);
+		pty.onExit(finish);
+	});
 }
 
 function isAlive(entry: TerminalEntry): boolean {
