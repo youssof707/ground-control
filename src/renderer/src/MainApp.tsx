@@ -41,6 +41,7 @@ import { useDeleteSessionHotkey } from "./features/claude-sessions/hooks/useDele
 import { useHandoffLastMessageHotkey } from "./features/claude-sessions/hooks/useHandoffLastMessageHotkey";
 import { CommandPaletteModal } from "./features/claude-sessions/components/CommandPaletteModal";
 import { T } from "./design/tokens";
+import { TitleBar } from "./components/TitleBar";
 
 const SIDEBAR_DEFAULT_WIDTH = 320;
 const SIDEBAR_MIN_WIDTH = 260;
@@ -94,6 +95,7 @@ export default function MainApp() {
 				fontFamily: T.sans,
 			}}
 		>
+			<TitleBar />
 			<MainBody />
 			<UpdateModal />
 			<CommandPaletteModal />

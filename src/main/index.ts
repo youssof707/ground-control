@@ -59,12 +59,17 @@ function createWindow(): BrowserWindow {
 		...initial.bounds,
 		show: false,
 		title: "Ground Control",
+		...(process.platform === "darwin"
+			? { titleBarStyle: "hidden" as const }
+			: { frame: false }),
 		webPreferences: {
 			preload: preloadPath,
 			sandbox: false,
 			contextIsolation: true,
 		},
 	});
+
+	if (process.platform === "darwin") win.setWindowButtonVisibility(false);
 
 	win.once("ready-to-show", () => {
 		if (initial.isMaximized) win.maximize();
