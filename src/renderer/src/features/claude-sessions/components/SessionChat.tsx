@@ -232,7 +232,7 @@ export function SessionChat({ sessionId }: { sessionId: string }) {
 					flexDirection: "column",
 					gap: 8,
 					padding: "10px 18px",
-					background: T.win,
+					background: `linear-gradient(to bottom, ${T.sidebar} 55%, ${T.win})`,
 				}}
 			>
 				{schedule ? <ScheduleHeaderStrip schedule={schedule} /> : null}

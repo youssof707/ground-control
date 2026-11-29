@@ -236,7 +236,8 @@ function SessionsListSidebarShell() {
 					cursor: "ew-resize",
 					touchAction: "none",
 					display: "flex",
-					justifyContent: "flex-start",
+					justifyContent: "flex-end",
+					background: T.sidebar,
 				}}
 			>
 				<div
