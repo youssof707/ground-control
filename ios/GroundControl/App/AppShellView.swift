@@ -1,74 +1,138 @@
 import SwiftUI
 import Observation
 
-enum ShellTab: String, CaseIterable {
+enum ShellSection: Hashable {
     case sessions
     case schedules
+    case settings
+}
+
+enum ShellRoute: Hashable {
+    case session(String)
 }
 
 @MainActor @Observable
 final class ShellModel {
-    var tab: ShellTab = .sessions
-    let sessionsNav = GNavigator()
-    let schedulesNav = GNavigator()
+    var section: ShellSection = .sessions
+    var path: [ShellRoute] = []
+    let drawer = GDrawer()
+    var newSessionRequested = false
+    var isPresentingOverlay = false
 
-    var currentNav: GNavigator {
-        switch tab {
-        case .sessions: sessionsNav
-        case .schedules: schedulesNav
+    init() {
+        drawer.gate = { [weak self] in
+            guard let self else { return false }
+            return self.path.isEmpty && !self.isPresentingOverlay
         }
+    }
+
+    func select(_ next: ShellSection) {
+        withoutAnimation {
+            path = []
+            section = next
+        }
+        drawer.close()
+    }
+
+    func openSession(_ id: String) {
+        withoutAnimation {
+            section = .sessions
+            path = [.session(id)]
+        }
+        drawer.close()
+    }
+
+    func push(_ route: ShellRoute) {
+        guard path.last != route else { return }
+        UIApplication.dismissKeyboard()
+        path.append(route)
+    }
+
+    func back() {
+        guard !path.isEmpty else { return }
+        UIApplication.dismissKeyboard()
+        path.removeLast()
+    }
+
+    func requestNewSession() {
+        select(.sessions)
+        newSessionRequested = true
+    }
+
+    private func withoutAnimation(_ body: () -> Void) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction, body)
     }
 }
 
 struct AppShellView: View {
     @State private var shell = ShellModel()
-    @State private var openSettings: GAction?
 
     var body: some View {
-        ZStack {
-            GNavStack(navigator: shell.sessionsNav) {
-                TabRoot(tab: .sessions) { SessionsScreen() }
-            }
-            .opacity(shell.tab == .sessions ? 1 : 0)
-            .allowsHitTesting(shell.tab == .sessions)
-            GNavStack(navigator: shell.schedulesNav) {
-                TabRoot(tab: .schedules) { SchedulesScreen() }
-            }
-            .opacity(shell.tab == .schedules ? 1 : 0)
-            .allowsHitTesting(shell.tab == .schedules)
+        GDrawerView(drawer: shell.drawer) {
+            SidebarView()
+                .environment(shell)
+                .gScreenStyle()
+        } main: {
+            ShellStack()
+                .gOverlayHost()
+                .environment(shell)
+                .gScreenStyle()
         }
-        .environment(shell)
-        .environment(\.gOpenSettings, openSettings ?? .none)
-        .onAppear {
-            guard openSettings == nil else { return }
-            let shell = shell
-            openSettings = GAction { shell.currentNav.push(SettingsScreen(), key: "settings") }
+        .ignoresSafeArea()
+    }
+}
+
+private struct ShellStack: View {
+    @Environment(ShellModel.self) private var shell
+
+    var body: some View {
+        @Bindable var shell = shell
+        NavigationStack(path: $shell.path) {
+            ShellPage { root }
+                .background(GNavProbe().frame(width: 0, height: 0))
+                .navigationDestination(for: ShellRoute.self) { route in
+                    switch route {
+                    case .session(let id):
+                        ShellPage { SessionDetailScreen(sessionId: id) }
+                            .environment(\.gPushed, true)
+                    }
+                }
+        }
+        .background(ShellOverlayProbe())
+    }
+
+    @ViewBuilder
+    private var root: some View {
+        switch shell.section {
+        case .sessions: SessionsScreen()
+        case .schedules: SchedulesScreen()
+        case .settings: SettingsScreen()
         }
     }
 }
 
-private struct TabRoot<Content: View>: View {
-    let tab: ShellTab
+private struct ShellPage<Content: View>: View {
     @ViewBuilder let content: () -> Content
-    @Environment(ShellModel.self) private var shell
-    @State private var permissions = PermissionsStore.shared
 
     var body: some View {
-        VStack(spacing: 0) {
-            content()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            GTabBar(
-                tabs: [
-                    GTab(id: ShellTab.sessions.rawValue, label: "Sessions", symbol: GSymbol.sessions, badge: permissions.requests.count),
-                    GTab(id: ShellTab.schedules.rawValue, label: "Schedules", symbol: GSymbol.schedules),
-                ],
-                selection: Binding(
-                    get: { shell.tab.rawValue },
-                    set: { shell.tab = ShellTab(rawValue: $0) ?? .sessions }
-                ),
-                onReselect: { _ in shell.currentNav.popToRoot() }
-            )
-        }
-        .ignoresSafeArea(.keyboard, edges: .bottom)
+        content()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Theme.Color.bg.ignoresSafeArea())
+            .toolbar(.hidden, for: .navigationBar)
+    }
+}
+
+private struct ShellOverlayProbe: View {
+    @Environment(GOverlayController.self) private var overlay: GOverlayController?
+    @Environment(ShellModel.self) private var shell
+
+    var body: some View {
+        Color.clear
+            .frame(width: 0, height: 0)
+            .onChange(of: overlay?.isPresenting ?? false, initial: true) { _, presenting in
+                shell.isPresentingOverlay = presenting
+            }
     }
 }

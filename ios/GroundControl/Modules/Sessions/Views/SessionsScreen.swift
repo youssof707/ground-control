@@ -4,22 +4,30 @@ struct SessionsScreen: View {
     @State private var store = SessionsStore.shared
     @State private var permissions = PermissionsStore.shared
     @State private var newOpen = false
-    @Environment(GNavigator.self) private var nav
-    @Environment(\.gOpenSettings) private var openSettings
+    @State private var actionError: String?
+    @Environment(ShellModel.self) private var shell
+
+    private enum Phase: Hashable { case loading, failed, empty, list }
+
+    private var phase: Phase {
+        if !store.loaded && store.sessions.isEmpty { return .loading }
+        if store.error != nil && store.sessions.isEmpty { return .failed }
+        return store.sessions.isEmpty ? .empty : .list
+    }
 
     var body: some View {
-        let nav = nav
+        let shell = shell
         VStack(spacing: 0) {
             GTopBar(title: "Sessions") {
                 HStack(spacing: Theme.Space.s1) {
                     GConnectionDot()
                         .padding(.trailing, Theme.Space.s1)
                     GButton("New", icon: GSymbol.plus, variant: .primary, size: .sm) { newOpen = true }
-                    GIconButton(GSymbol.gear, label: "Settings") { openSettings() }
                 }
             }
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .animation(Theme.Motion.overlay, value: phase)
         }
         .task {
             if !store.loaded { await store.load() }
@@ -28,20 +36,28 @@ struct SessionsScreen: View {
         .gSheet(isPresented: $newOpen, title: "New session") { dismiss in
             NewSessionSheet { session in
                 dismiss()
-                nav.push(SessionDetailScreen(sessionId: session.id), key: session.id)
+                shell.push(.session(session.id))
             }
+        }
+        .onChange(of: shell.newSessionRequested, initial: true) { _, requested in
+            guard requested else { return }
+            shell.newSessionRequested = false
+            newOpen = true
         }
     }
 
     @ViewBuilder
     private var content: some View {
-        if !store.loaded && store.sessions.isEmpty {
+        switch phase {
+        case .loading:
             GLoadingState(label: "Loading sessions")
-        } else if let error = store.error, store.sessions.isEmpty {
-            GEmptyState(icon: GSymbol.warning, title: "Couldn't load sessions", message: error, tone: .danger) {
+                .transition(.opacity)
+        case .failed:
+            GEmptyState(icon: GSymbol.warning, title: "Couldn't load sessions", message: store.error, tone: .danger) {
                 GButton("Try again", icon: GSymbol.refresh) { await refresh() }
             }
-        } else if store.sessions.isEmpty {
+            .transition(.opacity)
+        case .empty:
             GRefreshableScroll(action: refresh) {
                 GEmptyState(
                     icon: GSymbol.sessions,
@@ -52,38 +68,44 @@ struct SessionsScreen: View {
                 }
                 .padding(.top, 120)
             }
-        } else {
+            .transition(.opacity)
+        case .list:
             list
+                .transition(.opacity)
         }
     }
 
     private var list: some View {
         let waiting = store.sessions.filter(needsYou)
         let rest = store.sessions.filter { !needsYou($0) }
+        let order = waiting.map { "w:" + $0.id } + rest.map { "r:" + $0.id }
         return GRefreshableScroll(action: refresh) {
             LazyVStack(alignment: .leading, spacing: Theme.Space.s2) {
-                if let error = store.error {
+                if let error = store.error ?? actionError {
                     GInlineError(error)
                         .padding(.bottom, Theme.Space.s1)
                 }
                 if !waiting.isEmpty {
                     sectionLabel("Needs you", count: waiting.count, tone: .warn)
+                        .transition(.opacity)
                     ForEach(waiting) { row($0) }
                     sectionLabel("Recent", count: nil, tone: .neutral)
                         .padding(.top, Theme.Space.s3)
+                        .transition(.opacity)
                 }
                 ForEach(rest) { row($0) }
             }
             .padding(.horizontal, Theme.Space.s3)
             .padding(.top, Theme.Space.s3)
             .padding(.bottom, Theme.Space.s6)
-            .animation(Theme.Motion.fast, value: store.sessions.map(\.id))
+            .animation(Theme.Motion.list, value: order)
+            .animation(Theme.Motion.spring, value: store.error ?? actionError)
         }
     }
 
     private func row(_ session: RemoteSessionSummary) -> some View {
         Button {
-            nav.push(SessionDetailScreen(sessionId: session.id), key: session.id)
+            shell.push(.session(session.id))
         } label: {
             SessionRow(
                 session: session,
@@ -92,6 +114,36 @@ struct SessionsScreen: View {
             )
         }
         .buttonStyle(GRowPressStyle())
+        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: Theme.Radius.card))
+        .contextMenu {
+            Button {
+                shell.push(.session(session.id))
+            } label: {
+                Label("Open", systemImage: GSymbol.chevronRight)
+            }
+            if session.isRunning {
+                Button(role: .destructive) {
+                    interrupt(session)
+                } label: {
+                    Label("Interrupt", systemImage: GSymbol.stop)
+                }
+            }
+        }
+        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+    }
+
+    private func interrupt(_ session: RemoteSessionSummary) {
+        actionError = nil
+        let id = session.id
+        Task {
+            do {
+                try await store.interrupt(id)
+                GHaptics.medium()
+            } catch {
+                GHaptics.error()
+                actionError = GError.message(error)
+            }
+        }
     }
 
     private func pendingCount(_ session: RemoteSessionSummary) -> Int {
@@ -153,10 +205,13 @@ struct SessionRow: View {
                     .font(Theme.Font.sm)
                     .foregroundStyle(Theme.Color.textFaint)
                 TimelineView(.periodic(from: .now, by: 30)) { context in
-                    Text(RelativeTime.past(session.updatedDate, now: context.date))
+                    let label = RelativeTime.past(session.updatedDate, now: context.date)
+                    Text(label)
                         .font(Theme.Font.sm)
                         .foregroundStyle(Theme.Color.textMute)
                         .lineLimit(1)
+                        .contentTransition(.numericText())
+                        .animation(Theme.Motion.spring, value: label)
                 }
                 .fixedSize()
                 Spacer(minLength: Theme.Space.s1)
@@ -171,9 +226,13 @@ struct SessionRow: View {
                         tone: .warn,
                         icon: GSymbol.warning
                     )
+                    .contentTransition(.numericText(value: Double(pendingCount)))
+                    .transition(.opacity.combined(with: .scale(scale: 0.85)))
                 }
             }
         }
+        .animation(Theme.Motion.spring, value: pendingCount)
+        .animation(Theme.Motion.spring, value: session.status)
         .padding(.horizontal, 14)
         .padding(.vertical, 13)
         .frame(maxWidth: .infinity, alignment: .leading)

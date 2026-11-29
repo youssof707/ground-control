@@ -11,6 +11,7 @@ enum GSymbol {
     static let clock = "clock"
     static let plus = "plus"
     static let gear = "gearshape"
+    static let menu = "line.3.horizontal"
     static let stop = "stop.fill"
     static let play = "play.fill"
     static let send = "arrow.up"

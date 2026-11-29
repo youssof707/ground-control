@@ -92,6 +92,8 @@ struct GConfirmModal: View {
         .background(Theme.Color.win, in: shape)
         .overlay(shape.strokeBorder(Theme.Color.border, lineWidth: Theme.Layout.hairline))
         .gShadow(Theme.Shadow.lg)
+        .animation(Theme.Motion.spring, value: error)
+        .onAppear { if destructive { GHaptics.warning() } }
     }
 }
 
@@ -136,7 +138,7 @@ struct GConfirmPresenter: ViewModifier {
         let destructive = destructive
         let onConfirm = onConfirm
         content.modifier(
-            GPresenter(isPresented: $isPresented, kind: .modal, allowBackdrop: { !flag.value }) { close in
+            GPresenter(isPresented: $isPresented, allowBackdrop: { !flag.value }) { close in
                 AnyView(
                     GConfirmModal(
                         title: title,

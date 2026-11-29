@@ -1,74 +1,163 @@
 import SwiftUI
 
+@MainActor
+enum GSheetMemory {
+    static var fitted: [String: CGFloat] = [:]
+}
+
 struct GSheet<Content: View>: View {
     let title: String?
+    let screenHeight: CGFloat
+    let onFitted: (CGFloat) -> Void
     let onClose: () -> Void
     let content: Content
-    @State private var dragY: CGFloat = 0
-    @Environment(\.gScreenSize) private var screen
+    @State private var applied: CGFloat
+    @State private var expanded = false
+    @State private var settled = false
+    @State private var headerHeight: CGFloat = 0
+    @State private var contentHeight: CGFloat = 0
 
-    init(title: String? = nil, onClose: @escaping () -> Void, @ViewBuilder content: () -> Content) {
+    private static var largeOnlyRatio: CGFloat { 0.85 }
+
+    init(
+        title: String? = nil,
+        screenHeight: CGFloat,
+        initialHeight: CGFloat,
+        onFitted: @escaping (CGFloat) -> Void = { _ in },
+        onClose: @escaping () -> Void,
+        @ViewBuilder content: () -> Content
+    ) {
         self.title = title
+        self.screenHeight = screenHeight
+        self.onFitted = onFitted
         self.onClose = onClose
         self.content = content()
+        _applied = State(initialValue: initialHeight)
+    }
+
+    private var fits: Bool {
+        screenHeight <= 0 || applied <= screenHeight * Self.largeOnlyRatio
+    }
+
+    private var compact: PresentationDetent { .height(applied) }
+
+    private var detents: Set<PresentationDetent> {
+        fits ? [compact, .large] : [.large]
+    }
+
+    private var selection: Binding<PresentationDetent> {
+        Binding(
+            get: { fits && !expanded ? compact : .large },
+            set: { expanded = $0 == .large }
+        )
     }
 
     var body: some View {
-        let limit = max(200, (screen.height > 0 ? screen.height : 800) * 0.9 - 80)
         VStack(spacing: 0) {
-            VStack(spacing: 0) {
-                Capsule()
-                    .fill(Theme.Color.borderStrong)
-                    .frame(width: 36, height: 4)
-                    .padding(.top, 8)
-                    .padding(.bottom, title == nil ? 12 : 2)
-                if let title {
-                    HStack {
-                        Text(title)
-                            .font(Theme.Font.make(.lg, .semibold))
-                            .foregroundStyle(Theme.Color.text)
-                        Spacer(minLength: 0)
-                        GIconButton(GSymbol.xmark, label: "Close", action: onClose)
-                    }
-                    .padding(.leading, Theme.Space.s4 + 2)
-                    .padding(.trailing, Theme.Space.s2)
-                    .padding(.bottom, Theme.Space.s1)
+            header
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { value in
+                    headerHeight = value
+                    fit()
                 }
-            }
-            .frame(maxWidth: .infinity)
-            .contentShape(Rectangle())
-            .gesture(drag)
-            GFitScroll(maxHeight: limit) {
+            ScrollView {
                 content
                     .padding(.horizontal, Theme.Space.s4 + 2)
                     .padding(.top, Theme.Space.s1)
                     .padding(.bottom, Theme.Space.s5)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { value in
+                        contentHeight = value
+                        fit()
+                    }
             }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)
         }
-        .background {
-            UnevenRoundedRectangle(topLeadingRadius: Theme.Radius.sheet, topTrailingRadius: Theme.Radius.sheet)
-                .fill(Theme.Color.win)
-                .overlay(
-                    UnevenRoundedRectangle(topLeadingRadius: Theme.Radius.sheet, topTrailingRadius: Theme.Radius.sheet)
-                        .strokeBorder(Theme.Color.border, lineWidth: Theme.Layout.hairline)
-                )
-                .gShadow(Theme.Shadow.lg)
-                .ignoresSafeArea(edges: .bottom)
-        }
-        .offset(y: dragY)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .gScreenStyle()
+        .presentationDetents(detents, selection: selection)
+        .presentationDragIndicator(.visible)
+        .presentationBackground(Theme.Color.win)
     }
 
-    private var drag: some Gesture {
-        DragGesture()
-            .onChanged { dragY = max(0, $0.translation.height) }
-            .onEnded { value in
-                if dragY > 110 || value.predictedEndTranslation.height > 320 {
-                    onClose()
-                } else {
-                    withAnimation(Theme.Motion.spring) { dragY = 0 }
-                }
+    @ViewBuilder
+    private var header: some View {
+        if let title {
+            HStack {
+                Text(title)
+                    .font(Theme.Font.make(.lg, .semibold))
+                    .foregroundStyle(Theme.Color.text)
+                Spacer(minLength: 0)
+                GIconButton(GSymbol.xmark, label: "Close", action: onClose)
             }
+            .padding(.leading, Theme.Space.s4 + 2)
+            .padding(.trailing, Theme.Space.s2)
+            .padding(.top, Theme.Space.s4)
+            .padding(.bottom, Theme.Space.s1)
+        } else {
+            Color.clear.frame(height: Theme.Space.s5)
+        }
+    }
+
+    private func fit() {
+        guard headerHeight > 0, contentHeight > 0 else { return }
+        let target = ceil(headerHeight + contentHeight)
+        guard abs(target - applied) >= 1 else {
+            settled = true
+            return
+        }
+        onFitted(target)
+        guard settled else {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                applied = target
+                settled = true
+            }
+            return
+        }
+        withAnimation(Theme.Motion.spring) { applied = target }
+    }
+}
+
+private struct GSheetPresenter<SheetContent: View>: ViewModifier {
+    @Binding var isPresented: Bool
+    let title: String?
+    let build: (_ dismiss: @escaping () -> Void) -> SheetContent
+    @Environment(GOverlayController.self) private var overlay: GOverlayController?
+    @State private var id = UUID()
+    @State private var screenHeight: CGFloat = 0
+
+    private var memoryKey: String { title ?? "" }
+
+    private var initialHeight: CGFloat {
+        if let remembered = GSheetMemory.fitted[memoryKey] { return remembered }
+        return screenHeight > 0 ? (screenHeight * 0.75).rounded() : 600
+    }
+
+    func body(content: Content) -> some View {
+        let binding = $isPresented
+        let close: () -> Void = { binding.wrappedValue = false }
+        let key = memoryKey
+        content
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                (proxy.size.height + proxy.safeAreaInsets.top + proxy.safeAreaInsets.bottom).rounded()
+            } action: { screenHeight = $0 }
+            .sheet(isPresented: $isPresented) {
+                GSheet(
+                    title: title,
+                    screenHeight: screenHeight,
+                    initialHeight: initialHeight,
+                    onFitted: { GSheetMemory.fitted[key] = $0 },
+                    onClose: close
+                ) { build(close) }
+            }
+            .onChange(of: isPresented, initial: true) { _, value in
+                if value { UIApplication.dismissKeyboard() }
+                overlay?.trackSheet(id, presented: value)
+            }
+            .onDisappear { overlay?.trackSheet(id, presented: false) }
     }
 }
 
@@ -78,10 +167,6 @@ extension View {
         title: String? = nil,
         @ViewBuilder content: @escaping (_ dismiss: @escaping () -> Void) -> Content
     ) -> some View {
-        modifier(
-            GPresenter(isPresented: isPresented, kind: .sheet, allowBackdrop: { true }) { close in
-                AnyView(GSheet(title: title, onClose: close) { content(close) })
-            }
-        )
+        modifier(GSheetPresenter(isPresented: isPresented, title: title, build: content))
     }
 }

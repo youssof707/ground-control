@@ -49,6 +49,7 @@ struct GIconButton: View {
         }
         .buttonStyle(GIconButtonStyle(size: size, variant: variant, active: active, disabled: disabled))
         .disabled(disabled || busy)
+        .animation(Theme.Motion.fast, value: busy)
         .accessibilityLabel(label)
     }
 
@@ -85,6 +86,8 @@ struct GIconButtonStyle: ButtonStyle {
             .contentShape(shape)
             .opacity(disabled ? 0.45 : 1)
             .animation(Theme.Motion.fast, value: lit)
+            .animation(Theme.Motion.fast, value: disabled)
+            .gPressFeel(configuration.isPressed, scale: 0.92)
     }
 
     private func foreground(_ lit: Bool) -> Color {

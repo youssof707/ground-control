@@ -76,6 +76,9 @@ private struct ThinkingRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(GPressStyle())
+            .contextMenu {
+                GCopyMenuItem(text: text)
+            }
             if expanded {
                 Text(text)
                     .font(Theme.Font.of(13))
@@ -101,6 +104,10 @@ private struct ToolRow: View {
 
     private var hasDetail: Bool {
         !item.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var copyText: String {
+        hasDetail ? item.text : [item.toolName, item.toolSummary].compactMap { $0 }.joined(separator: " ")
     }
 
     var body: some View {
@@ -135,6 +142,10 @@ private struct ToolRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(GPressStyle(pressedOpacity: hasDetail ? 0.6 : 1))
+            .contentShape(.contextMenuPreview, shape)
+            .contextMenu {
+                GCopyMenuItem(text: copyText)
+            }
             if expanded && hasDetail {
                 GDivider()
                 GFitScroll(maxHeight: 240, indicators: true) {
@@ -181,5 +192,17 @@ private struct MarkerRow: View {
             Rectangle().fill(Theme.Color.borderSoft).frame(height: Theme.Layout.hairline)
         }
         .frame(maxWidth: .infinity)
+    }
+}
+
+private struct GCopyMenuItem: View {
+    let text: String
+
+    var body: some View {
+        Button {
+            UIPasteboard.general.string = text
+        } label: {
+            Label("Copy", systemImage: GSymbol.copy)
+        }
     }
 }

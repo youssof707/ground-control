@@ -156,16 +156,40 @@ enum Theme {
     }
 
     enum Motion {
-        static let fast = Animation.easeOut(duration: 0.15)
-        static let overlay = Animation.easeOut(duration: 0.18)
-        static let sheet = Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.26)
-        static let nav = Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.3)
-        static let spring = Animation.spring(response: 0.3, dampingFraction: 0.85)
+        static let fast = Animation.snappy(duration: 0.22)
+        static let overlay = Animation.smooth(duration: 0.3)
+        static let spring = Animation.spring(duration: 0.4, bounce: 0.18)
+        static let list = Animation.smooth(duration: 0.38)
+        static let press = Animation.snappy(duration: 0.1)
+        static let pressRelease = Animation.spring(duration: 0.32, bounce: 0.2)
+
+        enum Drawer {
+            static let duration: TimeInterval = 0.42
+            static let bounce: CGFloat = 0
+            static let flingBounce: CGFloat = 0.12
+            static let flingVelocity: CGFloat = 1400
+            static let reducedDuration: TimeInterval = 0.26
+            static let projectionRate: CGFloat = 0.998
+            static let maxWidth: CGFloat = 360
+            static let widthRatio: CGFloat = 0.84
+            static let parallax: CGFloat = 0.26
+            static let sidebarDim: CGFloat = 0.5
+            static let cardDim: CGFloat = 0.16
+            static let cornerRadius: CGFloat = 47
+            static let cornerRamp: CGFloat = 0.12
+            static let rubberBand: CGFloat = 0.55
+            static let shadowOpacity: Float = 0.45
+            static let shadowRadius: CGFloat = 22
+            static let maxRelativeVelocity: CGFloat = 40
+            static let overshootLimit: CGFloat = 0.14
+            static let directionBias: CGFloat = 1.2
+            static let closingVelocityMargin: CGFloat = 0.8
+            static let tapSlop: CGFloat = 10
+        }
     }
 
     enum Layout {
         static let topBarHeight: CGFloat = 52
-        static let tabBarHeight: CGFloat = 54
         static let hairline: CGFloat = 0.5
     }
 }

@@ -24,10 +24,10 @@ final class PairFlow {
         paused = true
         do {
             let info = try await PairingStore.verify(candidate)
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            GHaptics.success()
             PairingStore.shared.save(candidate.named(info.name))
         } catch {
-            UINotificationFeedbackGenerator().notificationOccurred(.error)
+            GHaptics.error()
             self.error = GError.message(error)
         }
         verifying = nil
@@ -75,8 +75,9 @@ struct PairScreen: View {
             .scrollDismissesKeyboard(.interactively)
             .scrollIndicators(.hidden)
         }
-        .animation(Theme.Motion.fast, value: manual)
-        .animation(Theme.Motion.fast, value: flow.error)
+        .animation(Theme.Motion.spring, value: manual)
+        .animation(Theme.Motion.spring, value: flow.error)
+        .animation(Theme.Motion.overlay, value: camera)
         .task {
             if camera == .unknown { camera = await CameraAccess.request() }
         }
@@ -175,6 +176,7 @@ struct PairScreen: View {
         .clipShape(shape)
         .overlay(shape.strokeBorder(Theme.Color.border, lineWidth: Theme.Layout.hairline))
         .animation(Theme.Motion.fast, value: flow.paused)
+        .animation(Theme.Motion.overlay, value: flow.verifying?.address)
     }
 
     private func cameraMessage<Actions: View>(title: String, message: String, @ViewBuilder actions: () -> Actions) -> some View {

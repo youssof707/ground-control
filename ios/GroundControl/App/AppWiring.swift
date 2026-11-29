@@ -1,4 +1,5 @@
-import Foundation
+import SwiftUI
+import UIKit
 
 @MainActor
 enum AppWiring {
@@ -7,6 +8,7 @@ enum AppWiring {
     static func install() {
         guard !installed else { return }
         installed = true
+        installAppearance()
         let stream = EventStream.shared
         stream.onEvent { event in
             SessionsStore.shared.apply(event)
@@ -29,5 +31,9 @@ enum AppWiring {
         SessionsStore.shared.reset()
         PermissionsStore.shared.reset()
         SchedulesStore.shared.reset()
+    }
+
+    private static func installAppearance() {
+        UIRefreshControl.appearance().tintColor = UIColor(Theme.Color.textDim)
     }
 }

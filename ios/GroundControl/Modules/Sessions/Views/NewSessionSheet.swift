@@ -16,6 +16,11 @@ final class NewSessionModel {
     }
 }
 
+@MainActor
+enum WorkspaceSectionMemory {
+    static var collapsedHeight: CGFloat?
+}
+
 struct NewSessionSheet: View {
     let onStarted: (RemoteSessionSummary) -> Void
     @State private var model = NewSessionModel()
@@ -26,6 +31,13 @@ struct NewSessionSheet: View {
     @State private var showAll = false
 
     private let collapsedCount = 5
+
+    private enum WorkspacesPhase: Hashable { case loading, failed, loaded }
+
+    private var workspacesPhase: WorkspacesPhase {
+        if model.workspaces != nil { return .loaded }
+        return model.error == nil ? .loading : .failed
+    }
 
     private var canStart: Bool {
         selected != nil && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -57,15 +69,23 @@ struct NewSessionSheet: View {
             GButton("Start session", icon: GSymbol.play, variant: .primary, size: .lg, full: true, disabled: !canStart, error: $error) {
                 guard let cwd = selected else { return }
                 UIApplication.dismissKeyboard()
-                let session = try await SessionsStore.shared.start(
-                    cwd: cwd,
-                    prompt: prompt.trimmingCharacters(in: .whitespacesAndNewlines),
-                    mode: mode
-                )
+                let session: RemoteSessionSummary
+                do {
+                    session = try await SessionsStore.shared.start(
+                        cwd: cwd,
+                        prompt: prompt.trimmingCharacters(in: .whitespacesAndNewlines),
+                        mode: mode
+                    )
+                } catch {
+                    GHaptics.error()
+                    throw error
+                }
+                GHaptics.success()
                 onStarted(session)
             }
         }
-        .animation(Theme.Motion.fast, value: showAll)
+        .animation(Theme.Motion.spring, value: error)
+        .animation(Theme.Motion.overlay, value: workspacesPhase)
         .task {
             await model.load()
             if selected == nil { selected = model.workspaces?.first?.cwd }
@@ -86,46 +106,83 @@ struct NewSessionSheet: View {
     @ViewBuilder
     private var workspaces: some View {
         if let list = model.workspaces {
-            if list.isEmpty {
-                Text("No workspaces yet. Start a session in a folder on your Mac first, then it shows up here.")
-                    .font(Theme.Font.md)
-                    .foregroundStyle(Theme.Color.textMute)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(Theme.Space.s3)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.Color.surfaceLow, in: RoundedRectangle(cornerRadius: Theme.Radius.button))
-            } else {
-                let shown = showAll ? list : Array(list.prefix(collapsedCount))
-                VStack(spacing: 6) {
-                    ForEach(shown) { workspace in
-                        GOptionRow(
-                            workspace.folderName,
-                            subtitle: abbreviate(workspace.cwd),
-                            selected: selected == workspace.cwd
-                        ) {
-                            selected = workspace.cwd
-                        }
+            loaded(list)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded() } action: { height in
+                    guard !showAll, !list.isEmpty else { return }
+                    WorkspaceSectionMemory.collapsedHeight = height
+                }
+        } else {
+            ZStack(alignment: .top) {
+                reservedSpace
+                if let error = model.error {
+                    VStack(alignment: .leading, spacing: Theme.Space.s2) {
+                        GInlineError(error)
+                        GButton("Try again", icon: GSymbol.refresh, size: .sm) { await model.load() }
                     }
-                    if list.count > collapsedCount {
-                        GButton(showAll ? "Show fewer" : "Show all \(list.count)", icon: showAll ? GSymbol.chevronUp : GSymbol.chevronDown, variant: .ghost, size: .sm, full: true) {
-                            showAll.toggle()
-                        }
+                    .transition(.opacity)
+                } else {
+                    HStack(spacing: Theme.Space.s2) {
+                        GSpinner(size: 13)
+                        Text("Loading workspaces")
+                            .font(Theme.Font.md)
+                    }
+                    .foregroundStyle(Theme.Color.textMute)
+                    .frame(maxWidth: .infinity, minHeight: 56)
+                    .transition(.opacity)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var reservedSpace: some View {
+        if let height = WorkspaceSectionMemory.collapsedHeight {
+            Color.clear
+                .frame(maxWidth: .infinity)
+                .frame(height: height)
+        } else {
+            VStack(spacing: 6) {
+                ForEach(0..<collapsedCount, id: \.self) { _ in
+                    GOptionRow("Workspace", subtitle: "~/Workspace", selected: false) {}
+                }
+            }
+            .hidden()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+
+    @ViewBuilder
+    private func loaded(_ list: [RemoteWorkspace]) -> some View {
+        if list.isEmpty {
+            Text("No workspaces yet. Start a session in a folder on your Mac first, then it shows up here.")
+                .font(Theme.Font.md)
+                .foregroundStyle(Theme.Color.textMute)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(Theme.Space.s3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.Color.surfaceLow, in: RoundedRectangle(cornerRadius: Theme.Radius.button))
+        } else {
+            let shown = showAll ? list : Array(list.prefix(collapsedCount))
+            VStack(spacing: 6) {
+                ForEach(shown) { workspace in
+                    GOptionRow(
+                        workspace.folderName,
+                        subtitle: abbreviate(workspace.cwd),
+                        selected: selected == workspace.cwd
+                    ) {
+                        guard selected != workspace.cwd else { return }
+                        GHaptics.selection()
+                        selected = workspace.cwd
+                    }
+                    .transition(.opacity.combined(with: .offset(y: -6)))
+                }
+                if list.count > collapsedCount {
+                    GButton(showAll ? "Show fewer" : "Show all \(list.count)", icon: showAll ? GSymbol.chevronUp : GSymbol.chevronDown, variant: .ghost, size: .sm, full: true) {
+                        withAnimation(Theme.Motion.spring) { showAll.toggle() }
                     }
                 }
             }
-        } else if let error = model.error {
-            VStack(alignment: .leading, spacing: Theme.Space.s2) {
-                GInlineError(error)
-                GButton("Try again", icon: GSymbol.refresh, size: .sm) { await model.load() }
-            }
-        } else {
-            HStack(spacing: Theme.Space.s2) {
-                GSpinner(size: 13)
-                Text("Loading workspaces")
-                    .font(Theme.Font.md)
-            }
-            .foregroundStyle(Theme.Color.textMute)
-            .frame(maxWidth: .infinity, minHeight: 56)
         }
     }
 

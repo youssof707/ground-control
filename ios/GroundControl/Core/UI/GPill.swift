@@ -174,5 +174,7 @@ struct GCountBadge: View {
             .padding(.horizontal, 5)
             .frame(minWidth: 16, minHeight: 16)
             .background(tone.fg, in: Capsule())
+            .contentTransition(.numericText(value: Double(count)))
+            .animation(Theme.Motion.spring, value: count)
     }
 }
