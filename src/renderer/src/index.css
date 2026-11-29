@@ -21,6 +21,31 @@ body {
 	-webkit-font-smoothing: antialiased;
 }
 
+.title-bar {
+	-webkit-app-region: drag;
+}
+.title-bar button {
+	-webkit-app-region: no-drag;
+}
+body:has(.modal-backdrop) .title-bar {
+	-webkit-app-region: no-drag;
+}
+.title-bar-light {
+	background: var(--light-color);
+}
+.title-bar-controls[data-focused="false"] .title-bar-light {
+	background: oklch(0.36 0.006 60);
+}
+.title-bar-controls:hover .title-bar-light {
+	background: var(--light-color);
+}
+.title-bar-glyph {
+	opacity: 0;
+}
+.title-bar-controls:hover .title-bar-glyph {
+	opacity: 1;
+}
+
 /* Dark scrollbars */
 ::-webkit-scrollbar {
 	width: 10px;

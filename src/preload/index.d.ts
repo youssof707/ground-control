@@ -200,6 +200,9 @@ declare global {
 				storeFolder: string;
 			}>;
 			toggleDevTools: () => Promise<void>;
+			closeWindow: () => Promise<void>;
+			minimizeWindow: () => Promise<void>;
+			zoomWindow: (mode: "fullscreen" | "zoom") => Promise<void>;
 			readActivityLog: () => Promise<ActivityLogSnapshot>;
 			clearActivityLog: () => Promise<void>;
 			revealActivityLog: () => Promise<void>;

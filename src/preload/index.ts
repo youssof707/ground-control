@@ -183,6 +183,10 @@ const claude = {
 	openSkillsFolder: () => ipcRenderer.invoke("skills:openFolder"),
 	getAppInfo: () => ipcRenderer.invoke("appInfo:get"),
 	toggleDevTools: () => ipcRenderer.invoke("devtools:toggle"),
+	closeWindow: () => ipcRenderer.invoke("window:close"),
+	minimizeWindow: () => ipcRenderer.invoke("window:minimize"),
+	zoomWindow: (mode: "fullscreen" | "zoom") =>
+		ipcRenderer.invoke("window:zoom", mode),
 	readActivityLog: () => ipcRenderer.invoke("activityLog:read"),
 	clearActivityLog: () => ipcRenderer.invoke("activityLog:clear"),
 	revealActivityLog: () => ipcRenderer.invoke("activityLog:reveal"),

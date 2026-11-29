@@ -50,6 +50,7 @@ import { broadcast } from "../windows";
 import { registerReadHandlers } from "./readHandlers";
 import { registerSettingsHandlers } from "./settingsHandlers";
 import { registerAppInfoHandlers } from "./appInfoHandlers";
+import { registerWindowControlsHandlers } from "./windowControlsHandlers";
 import { registerRateLimitHandlers } from "./rateLimitHandlers";
 import { registerWorktreesHandlers } from "./worktreesHandlers";
 import { registerSourceControlHost } from "../sourceControl/host";
@@ -254,6 +255,7 @@ export function registerSessionsHandlers(): SessionManager {
 	registerReadHandlers();
 	registerSettingsHandlers();
 	registerAppInfoHandlers();
+	registerWindowControlsHandlers();
 	registerRateLimitHandlers();
 	registerWorktreesHandlers({
 		waitForDeleteHooks: (worktreeId) => deleteHooks.waitForWorktree(worktreeId),
