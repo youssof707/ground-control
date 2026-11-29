@@ -109,7 +109,6 @@ export function TitleBar() {
 				gap: 14,
 				padding: "0 12px",
 				background: T.sidebar,
-				borderBottom: `1px solid ${T.borderSoft}`,
 				userSelect: "none",
 			}}
 		>
