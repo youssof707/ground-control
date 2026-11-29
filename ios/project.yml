@@ -1,0 +1,66 @@
+name: GroundControl
+options:
+  bundleIdPrefix: dev.youssof
+  deploymentTarget:
+    iOS: "27.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: ""
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+packages:
+  Markdown:
+    url: https://github.com/swiftlang/swift-markdown
+    branch: main
+targets:
+  GroundControl:
+    type: application
+    platform: iOS
+    sources:
+      - path: GroundControl
+    info:
+      path: GroundControl/Info.plist
+      properties:
+        CFBundleDisplayName: Ground Control
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UIUserInterfaceStyle: Dark
+        UIAppFonts:
+          - Inter-Light.ttf
+          - Inter-Regular.ttf
+          - Inter-Medium.ttf
+          - Inter-SemiBold.ttf
+          - Inter-Bold.ttf
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        NSCameraUsageDescription: Ground Control uses the camera to scan the pairing code shown on your Mac.
+        CFBundleURLTypes:
+          - CFBundleURLName: dev.youssof.groundcontrol
+            CFBundleURLSchemes:
+              - gcremote
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.youssof.groundcontrol
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+    dependencies:
+      - package: Markdown
+        product: Markdown
+schemes:
+  GroundControl:
+    build:
+      targets:
+        GroundControl: all
+    run:
+      config: Debug

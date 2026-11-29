@@ -92,6 +92,19 @@ async function showFolderPicker(
 	return result.filePaths[0];
 }
 
+export interface SessionsRuntime {
+	manager: SessionManager;
+	broker: PermissionBroker;
+	runner: ScheduleRunner;
+	babysitter: Babysitter;
+}
+
+let sessionsRuntime: SessionsRuntime | null = null;
+
+export function getSessionsRuntime(): SessionsRuntime | null {
+	return sessionsRuntime;
+}
+
 const WAKE_HOLD_WINDOW_MS = 2 * 60_000;
 const WAKE_HOLD_PADDING_MS = 60_000;
 
@@ -747,5 +760,6 @@ export function registerSessionsHandlers(): SessionManager {
 	resumer.restore();
 	reconcileAllWakes();
 
+	sessionsRuntime = { manager, broker, runner, babysitter };
 	return manager;
 }

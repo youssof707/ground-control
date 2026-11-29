@@ -22,7 +22,11 @@ import {
 	setLastUsedWorkspace,
 } from "./core/store/app_settings";
 import { resolveDataDir } from "./core/store/data_dir";
-import { registerSessionsHandlers } from "./ipc/sessionsHandlers";
+import {
+	getSessionsRuntime,
+	registerSessionsHandlers,
+} from "./ipc/sessionsHandlers";
+import { initRemoteAccess, stopRemoteAccess } from "./remote";
 import { whenTerminalsClosed } from "./ipc/terminalsHandlers";
 import { cleanupDuplicateInstalls } from "./updater";
 import type { SessionManager } from "./sessions/SessionManager";
@@ -43,6 +47,7 @@ let sessionManager: SessionManager | null = null;
 let isQuitting = false;
 
 const WAKE_CLEANUP_TIMEOUT_MS = 3_000;
+const REMOTE_STOP_TIMEOUT_MS = 2_000;
 
 const preloadPath = join(__dirname, "../preload/index.mjs");
 
@@ -302,6 +307,7 @@ app.whenReady().then(async () => {
 	}
 
 	sessionManager = registerSessionsHandlers();
+	initRemoteAccess(getSessionsRuntime());
 
 	createWindow();
 
@@ -394,6 +400,14 @@ app.on("will-quit", (event) => {
 			]);
 		} catch (err) {
 			console.error("[ccw] error cancelling scheduled wakes:", err);
+		}
+		try {
+			await Promise.race([
+				stopRemoteAccess(),
+				new Promise((resolve) => setTimeout(resolve, REMOTE_STOP_TIMEOUT_MS)),
+			]);
+		} catch (err) {
+			console.error("[ccw] error stopping remote access:", err);
 		}
 		try {
 			await s.close();

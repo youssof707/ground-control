@@ -121,3 +121,31 @@ export async function updateSchedule(
 	pushSchedules();
 	return updated;
 }
+
+export async function setScheduleEnabled(
+	runner: ScheduleRunner,
+	id: string,
+	enabled: boolean,
+): Promise<Schedule> {
+	const current = schedulesStore.get(id);
+	if (!current) throw new Error("Scheduled job not found");
+	const now = Date.now();
+	let patch: Parameters<typeof schedulesStore.update>[1];
+	if (enabled) {
+		if (current.kind.type === "once" && current.kind.at <= now) {
+			throw new Error("This time has passed. Edit the scheduled job first.");
+		}
+		patch = {
+			enabled: true,
+			nextFireAt: nextFireAfter(current.kind, now),
+			lastError: undefined,
+		};
+	} else {
+		patch = { enabled: false, nextFireAt: undefined };
+	}
+	const updated = await schedulesStore.update(id, patch);
+	if (!updated) throw new Error("Scheduled job not found");
+	runner.upsert(updated);
+	pushSchedules();
+	return updated;
+}
