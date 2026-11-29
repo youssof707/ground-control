@@ -7,7 +7,7 @@ import {
 } from "react";
 import { T } from "../design/tokens";
 
-const TITLE_BAR_HEIGHT = 30;
+export const TITLE_BAR_HEIGHT = 30;
 
 const LIGHT_SIZE = 12;
 const GLYPH = "rgba(0, 0, 0, 0.55)";
