@@ -1,11 +1,8 @@
 import SwiftUI
 import Observation
 
-enum GOverlayKind { case modal, sheet }
-
 struct GOverlayItem: Identifiable {
     let id: UUID
-    var kind: GOverlayKind
     var onBackdrop: () -> Void
     var content: () -> AnyView
 }
@@ -14,6 +11,9 @@ struct GOverlayItem: Identifiable {
 @Observable
 final class GOverlayController {
     private(set) var items: [GOverlayItem] = []
+    private(set) var sheets: Set<UUID> = []
+
+    var isPresenting: Bool { !items.isEmpty || !sheets.isEmpty }
 
     func present(_ item: GOverlayItem) {
         if let index = items.firstIndex(where: { $0.id == item.id }) {
@@ -34,11 +34,18 @@ final class GOverlayController {
     func isPresented(_ id: UUID) -> Bool {
         items.contains { $0.id == id }
     }
+
+    func trackSheet(_ id: UUID, presented: Bool) {
+        if presented {
+            sheets.insert(id)
+        } else {
+            sheets.remove(id)
+        }
+    }
 }
 
 struct GPresenter: ViewModifier {
     @Binding var isPresented: Bool
-    let kind: GOverlayKind
     let allowBackdrop: () -> Bool
     let build: (_ dismiss: @escaping () -> Void) -> AnyView
     @Environment(GOverlayController.self) private var overlay: GOverlayController?
@@ -64,7 +71,6 @@ struct GPresenter: ViewModifier {
         overlay.present(
             GOverlayItem(
                 id: id,
-                kind: kind,
                 onBackdrop: { if allow() { close() } },
                 content: { build(close) }
             )
@@ -76,6 +82,11 @@ struct GOverlayLayer: View {
     let controller: GOverlayController
     @State private var size: CGSize = .zero
 
+    private static let panelTransition = AnyTransition.asymmetric(
+        insertion: AnyTransition.opacity.combined(with: .scale(scale: 0.94)).animation(Theme.Motion.spring),
+        removal: AnyTransition.opacity.animation(Theme.Motion.fast)
+    )
+
     var body: some View {
         ZStack {
             ForEach(Array(controller.items.enumerated()), id: \.element.id) { index, item in
@@ -85,7 +96,10 @@ struct GOverlayLayer: View {
                     .onTapGesture { item.onBackdrop() }
                     .transition(.opacity)
                     .zIndex(Double(index * 2))
-                panel(item)
+                item.content()
+                    .padding(Theme.Space.s4)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .transition(Self.panelTransition)
                     .zIndex(Double(index * 2 + 1))
             }
         }
@@ -93,23 +107,8 @@ struct GOverlayLayer: View {
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         .environment(\.gScreenSize, size)
         .environment(controller)
-        .animation(Theme.Motion.sheet, value: controller.items.map(\.id))
+        .animation(Theme.Motion.overlay, value: controller.items.map(\.id))
         .allowsHitTesting(!controller.items.isEmpty)
-    }
-
-    @ViewBuilder
-    private func panel(_ item: GOverlayItem) -> some View {
-        switch item.kind {
-        case .modal:
-            item.content()
-                .padding(Theme.Space.s4)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .transition(.opacity.combined(with: .scale(scale: 0.96)))
-        case .sheet:
-            item.content()
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                .transition(.move(edge: .bottom))
-        }
     }
 }
 

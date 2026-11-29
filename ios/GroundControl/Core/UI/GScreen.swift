@@ -13,36 +13,28 @@ struct GScreen<Content: View>: View {
             content()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .font(Theme.Font.base)
-        .foregroundStyle(Theme.Color.text)
-        .tint(Theme.Color.accent)
-        .monospacedDigit()
-        .dynamicTypeSize(.large)
-        .preferredColorScheme(.dark)
+        .gScreenStyle()
+    }
+}
+
+extension View {
+    func gScreenStyle() -> some View {
+        font(Theme.Font.base)
+            .foregroundStyle(Theme.Color.text)
+            .tint(Theme.Color.accent)
+            .monospacedDigit()
+            .dynamicTypeSize(.large)
+            .preferredColorScheme(.dark)
     }
 }
 
 extension EnvironmentValues {
     @Entry var gScreenSize: CGSize = .zero
-    @Entry var gOpenSettings: GAction = .none
+    @Entry var gPushed = false
 }
 
 extension UIApplication {
     static func dismissKeyboard() {
         shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-    }
-}
-
-final class GAction: @unchecked Sendable {
-    static let none = GAction {}
-
-    private let handler: () -> Void
-
-    init(_ handler: @escaping () -> Void) {
-        self.handler = handler
-    }
-
-    func callAsFunction() {
-        handler()
     }
 }

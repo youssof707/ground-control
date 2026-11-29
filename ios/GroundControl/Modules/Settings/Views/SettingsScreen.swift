@@ -66,6 +66,8 @@ struct SettingsScreen: View {
                 row("Tailscale IP", info?.tailnetIp ?? current.host, mono: true)
                 row("Ground Control", info.map { "v\($0.version)" } ?? (infoError == nil ? "..." : "Unknown"), mono: true)
             }
+            .animation(Theme.Motion.overlay, value: info?.version)
+            .animation(Theme.Motion.overlay, value: infoError)
         }
     }
 

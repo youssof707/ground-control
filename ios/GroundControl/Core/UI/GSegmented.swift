@@ -30,7 +30,9 @@ struct GSegmented<Value: Hashable>: View {
             ForEach(options) { option in
                 let on = option.value == selection
                 Button {
-                    selection = option.value
+                    guard option.value != selection else { return }
+                    GHaptics.selection()
+                    withAnimation(Theme.Motion.spring) { selection = option.value }
                 } label: {
                     HStack(spacing: 6) {
                         if let icon = option.icon { GIcon(icon, size: 11) }
@@ -54,7 +56,7 @@ struct GSegmented<Value: Hashable>: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(GPressStyle(pressedOpacity: 0.85))
                 .disabled(option.disabled)
             }
         }
@@ -64,6 +66,6 @@ struct GSegmented<Value: Hashable>: View {
             RoundedRectangle(cornerRadius: Theme.Radius.button)
                 .strokeBorder(Theme.Color.borderSoft, lineWidth: Theme.Layout.hairline)
         )
-        .animation(Theme.Motion.fast, value: selection)
+        .animation(Theme.Motion.spring, value: selection)
     }
 }

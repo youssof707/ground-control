@@ -86,8 +86,17 @@ private func respond(
     _ request: RemotePermissionRequest,
     _ decision: RemotePermissionDecision
 ) async throws {
-    try await PermissionsStore.shared.respond(request, decision: decision)
-    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    do {
+        try await PermissionsStore.shared.respond(request, decision: decision)
+    } catch {
+        GHaptics.error()
+        throw error
+    }
+    if case .allow = decision {
+        GHaptics.success()
+    } else {
+        GHaptics.soft()
+    }
 }
 
 private struct ToolPermissionCard: View {
@@ -155,7 +164,7 @@ private struct ToolPermissionCard: View {
         do {
             try await respond(request, decision)
         } catch {
-            self.error = GError.message(error)
+            withAnimation(Theme.Motion.spring) { self.error = GError.message(error) }
         }
     }
 }
@@ -230,7 +239,7 @@ private struct PlanApprovalCard: View {
         do {
             try await respond(request, decision)
         } catch {
-            self.error = GError.message(error)
+            withAnimation(Theme.Motion.spring) { self.error = GError.message(error) }
         }
     }
 }
@@ -392,10 +401,10 @@ private struct QuestionCard: View {
                         set: { other[q.question] = $0 }
                     )
                 )
-                .transition(.opacity)
+                .transition(.opacity.combined(with: .offset(y: -6)))
             }
         }
-        .animation(Theme.Motion.fast, value: otherOn)
+        .animation(Theme.Motion.spring, value: otherOn)
     }
 
     private func toggle(_ q: QuestionDef, _ label: String) {
@@ -406,7 +415,7 @@ private struct QuestionCard: View {
             picked = [label]
         }
         chosen[q.question] = picked
-        UISelectionFeedbackGenerator().selectionChanged()
+        GHaptics.selection()
     }
 
     private func submit(_ list: [QuestionDef]) async throws {
@@ -424,7 +433,7 @@ private struct QuestionCard: View {
         do {
             try await respond(request, .allow(answers: answers))
         } catch {
-            self.error = GError.message(error)
+            withAnimation(Theme.Motion.spring) { self.error = GError.message(error) }
         }
     }
 
@@ -435,7 +444,7 @@ private struct QuestionCard: View {
         do {
             try await respond(request, .deny())
         } catch {
-            self.error = GError.message(error)
+            withAnimation(Theme.Motion.spring) { self.error = GError.message(error) }
         }
     }
 }

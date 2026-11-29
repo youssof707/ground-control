@@ -68,7 +68,7 @@ struct GOptionRow<Detail: View>: View {
             .overlay(shape.strokeBorder(selected ? tone.border : Theme.Color.borderSoft, lineWidth: selected ? 1 : Theme.Layout.hairline))
             .contentShape(shape)
         }
-        .buttonStyle(GPressStyle(pressedOpacity: 0.75))
+        .buttonStyle(GRowPressStyle(radius: Theme.Radius.button + 2))
         .disabled(disabled)
         .opacity(disabled ? 0.5 : 1)
         .animation(Theme.Motion.fast, value: selected)

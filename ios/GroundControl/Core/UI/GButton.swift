@@ -55,6 +55,7 @@ struct GButton: View {
         .disabled(disabled || busy)
         .opacity(busy ? 0.85 : (disabled ? 0.5 : 1))
         .animation(Theme.Motion.fast, value: busy)
+        .animation(Theme.Motion.fast, value: disabled)
     }
 
     private func run() {
@@ -141,8 +142,8 @@ struct GButtonStyle: ButtonStyle {
                 .background(background, in: shape)
                 .overlay(shape.strokeBorder(border, lineWidth: Theme.Layout.hairline))
                 .contentShape(shape)
-                .scaleEffect(configuration.isPressed ? 0.985 : 1)
                 .animation(Theme.Motion.fast, value: configuration.isPressed)
+                .gPressFeel(configuration.isPressed, scale: 0.97)
         }
     }
 }

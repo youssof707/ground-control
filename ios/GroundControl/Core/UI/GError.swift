@@ -34,7 +34,7 @@ struct GInlineError: View {
                 RoundedRectangle(cornerRadius: Theme.Radius.button)
                     .strokeBorder(Theme.Color.dangerBorder, lineWidth: Theme.Layout.hairline)
             )
-            .transition(.opacity)
+            .transition(.opacity.combined(with: .offset(y: -6)))
         }
     }
 }

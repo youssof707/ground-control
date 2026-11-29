@@ -85,7 +85,7 @@ extension View {
         @ViewBuilder content: @escaping () -> Content
     ) -> some View {
         modifier(
-            GPresenter(isPresented: isPresented, kind: .modal, allowBackdrop: { true }) { close in
+            GPresenter(isPresented: isPresented, allowBackdrop: { true }) { close in
                 AnyView(GModal(title: title, meta: meta, onClose: close, content: content))
             }
         )

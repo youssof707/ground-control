@@ -2,7 +2,14 @@ import SwiftUI
 
 struct SchedulesScreen: View {
     @State private var store = SchedulesStore.shared
-    @Environment(\.gOpenSettings) private var openSettings
+
+    private enum Phase: Hashable { case loading, failed, empty, list }
+
+    private var phase: Phase {
+        if !store.loaded && store.schedules.isEmpty { return .loading }
+        if store.error != nil && store.schedules.isEmpty { return .failed }
+        return store.schedules.isEmpty ? .empty : .list
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -10,11 +17,11 @@ struct SchedulesScreen: View {
                 HStack(spacing: Theme.Space.s1) {
                     GConnectionDot()
                         .padding(.trailing, Theme.Space.s1)
-                    GIconButton(GSymbol.gear, label: "Settings") { openSettings() }
                 }
             }
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .animation(Theme.Motion.overlay, value: phase)
         }
         .task {
             if !store.loaded { await store.load() }
@@ -23,13 +30,16 @@ struct SchedulesScreen: View {
 
     @ViewBuilder
     private var content: some View {
-        if !store.loaded && store.schedules.isEmpty {
+        switch phase {
+        case .loading:
             GLoadingState(label: "Loading schedules")
-        } else if let error = store.error, store.schedules.isEmpty {
-            GEmptyState(icon: GSymbol.warning, title: "Couldn't load schedules", message: error, tone: .danger) {
+                .transition(.opacity)
+        case .failed:
+            GEmptyState(icon: GSymbol.warning, title: "Couldn't load schedules", message: store.error, tone: .danger) {
                 GButton("Try again", icon: GSymbol.refresh) { await store.load() }
             }
-        } else if store.schedules.isEmpty {
+            .transition(.opacity)
+        case .empty:
             GRefreshableScroll(action: { await store.load() }) {
                 GEmptyState(
                     icon: GSymbol.schedules,
@@ -38,7 +48,8 @@ struct SchedulesScreen: View {
                 )
                 .padding(.top, 120)
             }
-        } else {
+            .transition(.opacity)
+        case .list:
             GRefreshableScroll(action: { await store.load() }) {
                 LazyVStack(spacing: Theme.Space.s2) {
                     if let error = store.error {
@@ -46,12 +57,16 @@ struct SchedulesScreen: View {
                     }
                     ForEach(store.schedules) { schedule in
                         ScheduleRow(schedule: schedule)
+                            .transition(.opacity.combined(with: .scale(scale: 0.96)))
                     }
                 }
                 .padding(.horizontal, Theme.Space.s3)
                 .padding(.top, Theme.Space.s3)
                 .padding(.bottom, Theme.Space.s6)
+                .animation(Theme.Motion.list, value: store.schedules.map(\.id))
+                .animation(Theme.Motion.spring, value: store.error)
             }
+            .transition(.opacity)
         }
     }
 }
@@ -71,6 +86,7 @@ private struct ScheduleRow: View {
                             .lineLimit(2)
                         if schedule.running {
                             GPill("running", tone: .ok, spinning: true)
+                                .transition(.opacity.combined(with: .scale(scale: 0.85)))
                         }
                     }
                     Text(schedule.timingLabel)
@@ -82,8 +98,6 @@ private struct ScheduleRow: View {
                 GSwitch(isOn: schedule.enabled, error: $error) { enabled in
                     try await SchedulesStore.shared.setEnabled(schedule, enabled: enabled)
                 }
-                .padding(.top, -6)
-                .padding(.trailing, -4)
                 .accessibilityLabel("Enabled")
             }
             TimelineView(.periodic(from: .now, by: 30)) { context in
@@ -110,7 +124,13 @@ private struct ScheduleRow: View {
                     disabled: schedule.running,
                     error: $error
                 ) {
-                    try await SchedulesStore.shared.run(schedule)
+                    do {
+                        try await SchedulesStore.shared.run(schedule)
+                        GHaptics.success()
+                    } catch {
+                        GHaptics.error()
+                        throw error
+                    }
                 }
             }
         }
@@ -121,7 +141,10 @@ private struct ScheduleRow: View {
             RoundedRectangle(cornerRadius: Theme.Radius.card)
                 .strokeBorder(schedule.running ? Theme.Color.okBorder : Theme.Color.border, lineWidth: Theme.Layout.hairline)
         )
-        .animation(Theme.Motion.fast, value: error)
+        .animation(Theme.Motion.spring, value: error)
+        .animation(Theme.Motion.spring, value: schedule.running)
+        .animation(Theme.Motion.spring, value: schedule.enabled)
+        .animation(Theme.Motion.spring, value: schedule.lastStatus?.color)
     }
 
     @ViewBuilder
