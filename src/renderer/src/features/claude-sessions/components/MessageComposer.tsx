@@ -235,7 +235,7 @@ export function MessageComposer({
 		try {
 			await target.changeMode(next);
 		} catch (err) {
-			// Sidequest mode changes have no persisted record and no visible
+			// Sidequest mode changes have no visible
 			// affordance besides this composer, so surface the failure inline.
 			// Real/draft sessions keep the prior (silent) behavior — the
 			// optimistic flip already reverted, and nothing else in the UI

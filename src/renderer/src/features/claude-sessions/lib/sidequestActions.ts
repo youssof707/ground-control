@@ -149,12 +149,16 @@ export async function sendToSidequest(
 	sidequestId: string,
 	blocks: UserContentBlock[],
 ): Promise<string | null> {
-	const status = useSidequestsStore.getState().byParent[parentSessionId]?.status;
-	// Skip the doomed round trip when we already know the loop is dead, but
-	// still try first in every other case: `errored` isn't the only way to lose
-	// the entry, and a working sidequest must not be torn down speculatively.
-	if (status !== "errored") {
+	const sq = useSidequestsStore.getState().byParent[parentSessionId];
+	const status = sq?.status;
+	const isOpen = status === "running" || status === "idle" || status === "starting";
+	const canResume =
+		!isOpen &&
+		status !== "errored" &&
+		!!sq?.messages.some((m) => m.role === "assistant");
+	if (isOpen || canResume) {
 		try {
+			if (canResume) await window.claude.resumeSession(sidequestId);
 			await window.claude.sendUserMessage({ sessionId: sidequestId, blocks });
 			return sidequestId;
 		} catch (err) {

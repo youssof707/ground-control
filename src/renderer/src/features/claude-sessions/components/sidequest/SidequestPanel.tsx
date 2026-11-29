@@ -28,16 +28,13 @@ import { PermissionCard } from "../PermissionCard";
 import { ComposerDivider } from "../ComposerDivider";
 import { SessionTokenBar } from "../SessionTokenBar";
 import { MessageComposer } from "../MessageComposer";
+import { hasConversation } from "@shared/claude-sessions/sidequest";
 import { T } from "../../../../design/tokens";
 import { StatusPill } from "../../../../design/Atoms";
 
 /**
  * The sidequest transcript + composer. Wrapped by `SidequestSidebarShell`,
  * which owns the resize handle and width.
- *
- * A sidequest is an ephemeral fork of the main session — see
- * `useSidequestsStore`. Everything here is driven by `sidequest:*` broadcasts;
- * the panel never writes to the session store.
  *
  * The `data-sidequest-panel` attribute on the root is load-bearing: the global
  * Cmd+S handler uses it to tell "selection inside the sidequest" (quote it
@@ -55,6 +52,7 @@ export function SidequestPanel({
 		sq ? s.resumeAtBySession[sq.sidequestId] : undefined,
 	);
 	const [clearing, setClearing] = useState(false);
+	const [detaching, setDetaching] = useState(false);
 	const [forkingId, setForkingId] = useState<string | null>(null);
 	const [forkError, setForkError] = useState<string | null>(null);
 	const navigate = useNavigate();
@@ -78,7 +76,7 @@ export function SidequestPanel({
 	);
 
 	// Shared with the main chat's chip via `useInterruptStore`, which is keyed
-	// by plain id — a sidequest id works there even though it has no store row.
+	// by plain id, so a sidequest id works there too.
 	const interrupting = useInterruptStore((s) =>
 		sq ? !!s.interrupting[sq.sidequestId] : false,
 	);
@@ -175,6 +173,25 @@ export function SidequestPanel({
 		sq.status === "errored" &&
 		!sq.messages.some((m) => m.role === "user");
 
+	const canDetach =
+		!!sq &&
+		sq.status !== "starting" &&
+		hasConversation(sq.messages) &&
+		!detaching;
+	const detach = async () => {
+		if (!canDetach) return;
+		setDetaching(true);
+		setForkError(null);
+		try {
+			await window.claude.detachSidequest(sessionId);
+			onClose();
+		} catch (err) {
+			setForkError(err instanceof Error ? err.message : String(err));
+		} finally {
+			setDetaching(false);
+		}
+	};
+
 	// Serves both the header's Clear button (discard + re-fork) and the empty
 	// state's Start button (plain fork) — the underlying action is identical:
 	// (re-)fork at the very last Claude reply in the main thread.
@@ -242,6 +259,25 @@ export function SidequestPanel({
 						Sidequest
 					</h1>
 					<div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
+						<button
+							type="button"
+							onClick={() => void detach()}
+							disabled={!canDetach}
+							aria-label="Detach sidequest into its own session"
+							style={{
+								padding: "6px 12px",
+								borderRadius: 8,
+								border: `0.5px solid ${T.border}`,
+								background: T.surface,
+								color: canDetach ? T.text : T.textFaint,
+								fontSize: 12.5,
+								fontWeight: 500,
+								cursor: canDetach ? "pointer" : "default",
+								fontFamily: T.sans,
+							}}
+						>
+							{detaching ? "Detaching…" : "Detach"}
+						</button>
 						<button
 							type="button"
 							onClick={startFresh}

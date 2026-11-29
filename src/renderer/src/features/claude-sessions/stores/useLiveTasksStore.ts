@@ -4,7 +4,7 @@ import type { LiveBackgroundTask } from "@shared/claude-sessions/types";
 interface State {
 	/**
 	 * Live CLI background tasks (dev servers, background shells, subagents)
-	 * per session. Keyed by plain id, so sessions and ephemeral sidequests
+	 * per session. Keyed by plain id, so sessions and sidequests
 	 * share the map with no `byParent` indirection — same reasoning as
 	 * `useInterruptStore`.
 	 *
