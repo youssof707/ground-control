@@ -41,7 +41,7 @@ import { useDeleteSessionHotkey } from "./features/claude-sessions/hooks/useDele
 import { useHandoffLastMessageHotkey } from "./features/claude-sessions/hooks/useHandoffLastMessageHotkey";
 import { CommandPaletteModal } from "./features/claude-sessions/components/CommandPaletteModal";
 import { T } from "./design/tokens";
-import { TitleBar } from "./components/TitleBar";
+import { TITLE_BAR_HEIGHT, TitleBar } from "./components/TitleBar";
 
 const SIDEBAR_DEFAULT_WIDTH = 320;
 const SIDEBAR_MIN_WIDTH = 260;
@@ -231,20 +231,33 @@ function SessionsListSidebarShell() {
 				onPointerUp={endDrag}
 				onPointerCancel={endDrag}
 				style={{
-					width: 6,
+					width: 1,
 					flexShrink: 0,
 					cursor: "ew-resize",
 					touchAction: "none",
-					display: "flex",
-					justifyContent: "flex-end",
-					background: T.sidebar,
+					background: T.borderSoft,
+					position: "relative",
+					zIndex: 1,
 				}}
 			>
 				<div
 					style={{
+						position: "absolute",
+						top: -TITLE_BAR_HEIGHT,
+						height: TITLE_BAR_HEIGHT,
+						left: 0,
 						width: 1,
-						height: "100%",
 						background: T.borderSoft,
+						pointerEvents: "none",
+					}}
+				/>
+				<div
+					style={{
+						position: "absolute",
+						top: 0,
+						bottom: 0,
+						left: -3,
+						right: -3,
 					}}
 				/>
 			</div>
