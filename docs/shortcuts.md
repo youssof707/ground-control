@@ -2,7 +2,7 @@
 
 Source of truth for app shortcuts. Update when one is added, changed, or removed.
 
-- `Cmd+N` — new session in the last-used workspace
+- `Cmd+N` — new session in the open session's folder (an existing draft is moved there); with no session open, the last-used workspace
 - `Cmd+S` — open a side quest
 - `Cmd+K` — open the shortcut menu
 - `Cmd+R` — quote selection into the composer
