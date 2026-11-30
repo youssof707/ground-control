@@ -145,7 +145,6 @@ enum Theme {
         static let pill: CGFloat = 11
         static let card: CGFloat = 14
         static let modal: CGFloat = 14
-        static let sheet: CGFloat = 18
         static let full: CGFloat = 999
     }
 
@@ -162,30 +161,7 @@ enum Theme {
         static let list = Animation.smooth(duration: 0.38)
         static let press = Animation.snappy(duration: 0.1)
         static let pressRelease = Animation.spring(duration: 0.32, bounce: 0.2)
-
-        enum Drawer {
-            static let duration: TimeInterval = 0.42
-            static let bounce: CGFloat = 0
-            static let flingBounce: CGFloat = 0.12
-            static let flingVelocity: CGFloat = 1400
-            static let reducedDuration: TimeInterval = 0.26
-            static let projectionRate: CGFloat = 0.998
-            static let maxWidth: CGFloat = 360
-            static let widthRatio: CGFloat = 0.84
-            static let parallax: CGFloat = 0.26
-            static let sidebarDim: CGFloat = 0.5
-            static let cardDim: CGFloat = 0.16
-            static let cornerRadius: CGFloat = 47
-            static let cornerRamp: CGFloat = 0.12
-            static let rubberBand: CGFloat = 0.55
-            static let shadowOpacity: Float = 0.45
-            static let shadowRadius: CGFloat = 22
-            static let maxRelativeVelocity: CGFloat = 40
-            static let overshootLimit: CGFloat = 0.14
-            static let directionBias: CGFloat = 1.2
-            static let closingVelocityMargin: CGFloat = 0.8
-            static let tapSlop: CGFloat = 10
-        }
+        static let page = Animation.spring(duration: 0.45, bounce: 0)
     }
 
     enum Layout {

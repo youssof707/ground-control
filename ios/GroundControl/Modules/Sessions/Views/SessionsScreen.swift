@@ -9,10 +9,15 @@ struct SessionsScreen: View {
 
     private enum Phase: Hashable { case loading, failed, empty, list }
 
+    private var sessions: [RemoteSessionSummary] {
+        store.sessions.filter { !$0.isScheduled }
+    }
+
     private var phase: Phase {
-        if !store.loaded && store.sessions.isEmpty { return .loading }
-        if store.error != nil && store.sessions.isEmpty { return .failed }
-        return store.sessions.isEmpty ? .empty : .list
+        let sessions = sessions
+        if !store.loaded && sessions.isEmpty { return .loading }
+        if store.error != nil && sessions.isEmpty { return .failed }
+        return sessions.isEmpty ? .empty : .list
     }
 
     var body: some View {
@@ -22,6 +27,7 @@ struct SessionsScreen: View {
                 HStack(spacing: Theme.Space.s1) {
                     GConnectionDot()
                         .padding(.trailing, Theme.Space.s1)
+                    GIconButton(GSymbol.gear, label: "Settings") { shell.push(.settings) }
                     GButton("New", icon: GSymbol.plus, variant: .primary, size: .sm) { newOpen = true }
                 }
             }
@@ -38,11 +44,6 @@ struct SessionsScreen: View {
                 dismiss()
                 shell.push(.session(session.id))
             }
-        }
-        .onChange(of: shell.newSessionRequested, initial: true) { _, requested in
-            guard requested else { return }
-            shell.newSessionRequested = false
-            newOpen = true
         }
     }
 
@@ -76,8 +77,9 @@ struct SessionsScreen: View {
     }
 
     private var list: some View {
-        let waiting = store.sessions.filter(needsYou)
-        let rest = store.sessions.filter { !needsYou($0) }
+        let sessions = sessions
+        let waiting = sessions.filter(needsYou)
+        let rest = sessions.filter { !needsYou($0) }
         let order = waiting.map { "w:" + $0.id } + rest.map { "r:" + $0.id }
         return GRefreshableScroll(action: refresh) {
             LazyVStack(alignment: .leading, spacing: Theme.Space.s2) {
@@ -215,11 +217,6 @@ struct SessionRow: View {
                 }
                 .fixedSize()
                 Spacer(minLength: Theme.Space.s1)
-                if session.isScheduled {
-                    GIcon(GSymbol.clock, size: 10.5, weight: .medium)
-                        .foregroundStyle(Theme.Color.textMute)
-                        .accessibilityLabel("Scheduled")
-                }
                 if needsYou {
                     GPill(
                         pendingCount == 1 ? "1 request" : "\(pendingCount) requests",

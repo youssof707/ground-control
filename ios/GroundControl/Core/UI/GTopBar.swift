@@ -7,8 +7,6 @@ struct GTopBar<Leading: View, Trailing: View>: View {
     let trailing: Trailing
     @Environment(\.gPushed) private var pushed
     @Environment(\.dismiss) private var dismiss
-    @Environment(ShellModel.self) private var shell: ShellModel?
-    @State private var permissions = PermissionsStore.shared
 
     init(
         title: String,
@@ -26,10 +24,6 @@ struct GTopBar<Leading: View, Trailing: View>: View {
         Leading.self == EmptyView.self && pushed
     }
 
-    private var showsMenu: Bool {
-        Leading.self == EmptyView.self && !pushed && shell != nil
-    }
-
     var body: some View {
         HStack(spacing: Theme.Space.s2) {
             if Leading.self == EmptyView.self {
@@ -45,22 +39,6 @@ struct GTopBar<Leading: View, Trailing: View>: View {
                     .buttonStyle(GPressStyle())
                     .accessibilityLabel("Back")
                     .padding(.leading, -8)
-                } else if showsMenu, let shell {
-                    let waiting = shell.section == .sessions ? 0 : permissions.requests.count
-                    GIconButton(GSymbol.menu, label: waiting > 0 ? "Menu, \(waiting) waiting" : "Menu") {
-                        shell.drawer.toggle()
-                    }
-                    .overlay(alignment: .topTrailing) {
-                        if waiting > 0 {
-                            GCountBadge(count: waiting, tone: .warn)
-                                .offset(x: 3, y: 1)
-                                .allowsHitTesting(false)
-                                .accessibilityHidden(true)
-                                .transition(.scale(scale: 0.5).combined(with: .opacity))
-                        }
-                    }
-                    .animation(Theme.Motion.spring, value: waiting)
-                    .padding(.leading, -Theme.Space.s2)
                 }
             } else {
                 leading

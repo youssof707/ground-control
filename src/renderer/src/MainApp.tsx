@@ -41,9 +41,13 @@ import { useDeleteSessionHotkey } from "./features/claude-sessions/hooks/useDele
 import { useHandoffLastMessageHotkey } from "./features/claude-sessions/hooks/useHandoffLastMessageHotkey";
 import { CommandPaletteModal } from "./features/claude-sessions/components/CommandPaletteModal";
 import { T } from "./design/tokens";
-import { TITLE_BAR_HEIGHT, TitleBar } from "./components/TitleBar";
+import {
+	SIDEBAR_DEFAULT_WIDTH,
+	SIDEBAR_WIDTH_VAR,
+	TITLE_BAR_HEIGHT,
+	TitleBar,
+} from "./components/TitleBar";
 
-const SIDEBAR_DEFAULT_WIDTH = 320;
 const SIDEBAR_MIN_WIDTH = 260;
 
 export default function MainApp() {
@@ -168,6 +172,10 @@ function SessionsListSidebarShell() {
 			setWidth(persistedWidth);
 		}
 	}, [persistedWidth]);
+
+	useEffect(() => {
+		document.documentElement.style.setProperty(SIDEBAR_WIDTH_VAR, `${width}px`);
+	}, [width]);
 
 	const computeMax = () =>
 		Math.min(560, Math.floor(window.innerWidth * 0.5));

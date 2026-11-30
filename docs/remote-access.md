@@ -2,8 +2,9 @@
 
 Remote access lets the Ground Control iPhone app (`ios/`) drive this Mac. From the phone
 you can watch sessions live, read transcripts, send messages, interrupt, answer
-permission, plan and question prompts, start sessions in known folders, and run or
-toggle scheduled jobs.
+permission, plan and question prompts, start sessions in known folders, and fully manage
+scheduled jobs: create, edit (timing, model, folder, babysitter, status and chime options),
+delete, run, stop, pause, clear status and always show.
 
 The transport is the official Tailscale apps on both devices. Ground Control bundles no
 VPN code. The feature is **off by default**. While it is off, nothing runs: no socket, no
@@ -74,7 +75,15 @@ All JSON. Types and zod schemas live in `src/shared/remote.ts`. Errors are
 | POST | `/v1/permissions/:requestId` | `{behavior: "allow", answers?}` or `{behavior: "deny", message?}` | 204 |
 | GET | `/v1/workspaces` | | `{workspaces: {cwd, folderName}[]}` |
 | GET | `/v1/schedules` | | `{schedules: ScheduleSummary[]}` |
+| GET | `/v1/schedules/defaults` | | `{defaultModel, defaultBabysit, defaultCwd}` |
+| GET | `/v1/models` | | `{models: {value, displayName, description}[]}` |
+| POST | `/v1/schedules` | `ScheduleInput` | `{schedule: ScheduleSummary}` (409 on validation failure) |
+| PUT | `/v1/schedules/:id` | `ScheduleInput` | `{schedule: ScheduleSummary}` |
+| DELETE | `/v1/schedules/:id` | | 204 |
 | POST | `/v1/schedules/:id/run` | | 204 |
+| POST | `/v1/schedules/:id/stop` | | 204 (409 if it has no session) |
+| POST | `/v1/schedules/:id/clear-status` | | 204 |
+| POST | `/v1/schedules/:id/always-show` | `{alwaysShowStatus}` | 204 |
 | POST | `/v1/schedules/:id/enabled` | `{enabled}` | 204 (409 if the time has passed) |
 | GET | `/v1/events` | | SSE stream |
 
@@ -99,8 +108,17 @@ All JSON. Types and zod schemas live in `src/shared/remote.ts`. Errors are
   - Deny without a message defaults to "Keep planning — don't exit plan mode yet." for
     plans, "Stopped by user." for questions and "Denied by user" for tools.
 - `ScheduleSummary = {id, name, enabled, timingLabel, nextRunAt, lastStatus, lastRunAt,
-  running}`. `timingLabel` uses `formatScheduleKind` from `src/shared/scheduleFormat.ts`
-  (shared with the renderer).
+  running, title, prompt, cwd, folderName, model, kind, babysit, alwaysShowStatus,
+  chimeOnYellow, chimeOnRed, sessionId, lastSkipReason, lastError}`. `timingLabel` uses
+  `formatScheduleKind` from `src/shared/scheduleFormat.ts` (shared with the renderer).
+  `sessionId` is the schedule's one session (its latest run).
+- `ScheduleInput = {title?, prompt, cwd, model?, kind, babysit?, alwaysShowStatus?,
+  chimeOnYellow?, chimeOnRed?}`. `kind` and `babysit` use the same shapes as the stored
+  schedule. Create and update go through `scheduleMutations.ts`, like the desktop form. A
+  create without `babysit` copies the app's default babysit config. Stop calls
+  `SessionManager.stopScheduledRun` on the schedule's session.
+- The iPhone app hides scheduled sessions from its Sessions tab. They open from the
+  schedule's own page on the Schedules tab.
 
 ### Events (`GET /v1/events`)
 

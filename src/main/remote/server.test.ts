@@ -14,7 +14,7 @@ let world: FakeWorld;
 let app: FastifyInstance;
 
 function call(
-	method: "GET" | "POST",
+	method: "GET" | "POST" | "PUT" | "DELETE",
 	url: string,
 	body?: unknown,
 	headers: Record<string, string> = auth,
@@ -309,5 +309,51 @@ describe("workspaces and schedules", () => {
 		expect(conflict.json()).toEqual({ error: "This time has passed." });
 		expect((await call("POST", "/v1/schedules/nope/run")).statusCode).toBe(404);
 		expect((await call("POST", "/v1/schedules/sch1/enabled", { enabled: "yes" })).statusCode).toBe(400);
+	});
+
+	it("creates, edits and deletes a schedule", async () => {
+		const input = {
+			prompt: "Check CI",
+			cwd: "/Users/me/proj",
+			kind: { type: "daily", minuteOfDay: 540 },
+			babysit: {
+				plan: { action: "none" },
+				permission: { action: "approve" },
+				question: { action: "none" },
+				keepAwake: false,
+				autoResume: true,
+			},
+		};
+		const created = await call("POST", "/v1/schedules", input);
+		expect(created.statusCode).toBe(200);
+		expect(created.json().schedule).toEqual(
+			expect.objectContaining({ id: "sch-new", prompt: "Check CI", folderName: "proj" }),
+		);
+		expect((await call("POST", "/v1/schedules", { ...input, prompt: "" })).statusCode).toBe(400);
+		const edited = await call("PUT", "/v1/schedules/sch-new", { ...input, title: "CI" });
+		expect(edited.statusCode).toBe(200);
+		expect(world.updateSchedule).toHaveBeenCalledWith("sch-new", expect.objectContaining({ title: "CI" }));
+		expect((await call("PUT", "/v1/schedules/nope", input)).statusCode).toBe(404);
+		expect((await call("DELETE", "/v1/schedules/sch-new")).statusCode).toBe(204);
+		expect(world.removeSchedule).toHaveBeenCalledWith("sch-new");
+	});
+
+	it("stops a run, clears status and sets always show", async () => {
+		world.schedules.push(makeSchedule({ lastSessionId: "run1" }));
+		expect((await call("POST", "/v1/schedules/sch1/stop")).statusCode).toBe(204);
+		expect(world.stopScheduledRun).toHaveBeenCalledWith("run1");
+		expect((await call("POST", "/v1/schedules/sch1/clear-status")).statusCode).toBe(204);
+		expect(world.clearScheduleStatus).toHaveBeenCalledWith("sch1");
+		expect((await call("POST", "/v1/schedules/sch1/always-show", { alwaysShowStatus: true })).statusCode).toBe(204);
+		expect(world.setScheduleAlwaysShow).toHaveBeenCalledWith("sch1", true);
+		world.schedules.push(makeSchedule({ id: "idle" }));
+		expect((await call("POST", "/v1/schedules/idle/stop")).statusCode).toBe(409);
+	});
+
+	it("serves schedule defaults and models", async () => {
+		expect((await call("GET", "/v1/schedules/defaults")).json()).toEqual(
+			expect.objectContaining({ defaultCwd: "/Users/me/proj" }),
+		);
+		expect((await call("GET", "/v1/models")).json().models).toHaveLength(1);
 	});
 });

@@ -273,5 +273,18 @@ export function summarizeSchedule(
 			: null,
 		lastRunAt: schedule.lastFiredAt ?? null,
 		running,
+		title: schedule.title,
+		prompt: schedule.prompt,
+		cwd: schedule.cwd,
+		folderName: folderNameOf(schedule.cwd),
+		model: schedule.model ?? null,
+		kind: schedule.kind,
+		babysit: schedule.babysit ?? null,
+		alwaysShowStatus: schedule.alwaysShowStatus ?? false,
+		chimeOnYellow: schedule.chimeOnYellow ?? false,
+		chimeOnRed: schedule.chimeOnRed ?? false,
+		sessionId: schedule.lastSessionId ?? null,
+		lastSkipReason: schedule.lastSkipReason ?? null,
+		lastError: schedule.lastError ?? null,
 	};
 }
