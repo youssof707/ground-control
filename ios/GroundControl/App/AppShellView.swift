@@ -1,9 +1,11 @@
 import SwiftUI
 import Observation
 
-enum ShellTab: Int, Hashable, CaseIterable {
+enum ShellTab: Int, Hashable, CaseIterable, Identifiable {
     case sessions
     case schedules
+
+    var id: Self { self }
 
     var title: String {
         switch self {
@@ -13,13 +15,6 @@ enum ShellTab: Int, Hashable, CaseIterable {
     }
 
     var icon: String {
-        switch self {
-        case .sessions: GSymbol.sessions
-        case .schedules: GSymbol.schedules
-        }
-    }
-
-    var selectedIcon: String {
         switch self {
         case .sessions: GSymbol.sessionsFill
         case .schedules: GSymbol.schedules
@@ -39,6 +34,11 @@ final class ShellModel {
     var progress: CGFloat = 0
     var path: [ShellRoute] = []
     private(set) var topSignals: [ShellTab: Int] = [:]
+
+    var highlighted: ShellTab {
+        let index = Int(progress.rounded())
+        return ShellTab(rawValue: min(max(index, 0), ShellTab.allCases.count - 1)) ?? .sessions
+    }
 
     func select(_ next: ShellTab) {
         guard tab != next else {
@@ -99,16 +99,45 @@ private struct ShellStack: View {
 
 private struct ShellPager: View {
     @Environment(ShellModel.self) private var shell
+    @State private var permissions = PermissionsStore.shared
+    @State private var sessions = SessionsStore.shared
+    @State private var schedules = SchedulesStore.shared
+    @State private var barHeight: CGFloat = 0
 
     var body: some View {
+        GeometryReader { proxy in
+            let insets = proxy.safeAreaInsets
+            let page = CGSize(
+                width: proxy.size.width + insets.leading + insets.trailing,
+                height: proxy.size.height + insets.top + insets.bottom
+            )
+            pager(page: page, insets: insets)
+                .ignoresSafeArea()
+        }
+        .overlay(alignment: .bottom) {
+            GSystemTabBar(
+                tabs: ShellTab.allCases,
+                selected: shell.highlighted,
+                badges: Dictionary(uniqueKeysWithValues: ShellTab.allCases.map { ($0, waitingCount($0)) }),
+                onSelect: { shell.select($0) }
+            )
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
+        }
+    }
+
+    private func pager(page: CGSize, insets: EdgeInsets) -> some View {
         @Bindable var shell = shell
-        ScrollView(.horizontal) {
+        return ScrollView(.horizontal) {
             HStack(spacing: 0) {
-                ForEach(ShellTab.allCases, id: \.self) { tab in
-                    page(tab)
+                ForEach(ShellTab.allCases) { tab in
+                    content(tab)
+                        .safeAreaPadding(.top, insets.top)
+                        .safeAreaPadding(.bottom, insets.bottom + barHeight)
+                        .safeAreaPadding(.leading, insets.leading)
+                        .safeAreaPadding(.trailing, insets.trailing)
                         .environment(\.gScrollsToTop, shell.tab == tab)
                         .environment(\.gScrollTopSignal, shell.topSignals[tab] ?? 0)
-                        .containerRelativeFrame([.horizontal, .vertical])
+                        .frame(width: page.width, height: page.height)
                         .id(tab)
                 }
             }
@@ -122,22 +151,79 @@ private struct ShellPager: View {
         .scrollTargetBehavior(.paging)
         .scrollPosition(id: $shell.tab, anchor: .leading)
         .scrollIndicators(.hidden)
+        .scrollEdgeEffectHidden(true, for: .all)
         .onScrollGeometryChange(for: CGFloat.self) { geometry in
             let width = max(geometry.containerSize.width, 1)
             return geometry.contentOffset.x / width
         } action: { _, value in
             shell.progress = value
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            GTabBar()
-        }
     }
 
     @ViewBuilder
-    private func page(_ tab: ShellTab) -> some View {
+    private func content(_ tab: ShellTab) -> some View {
         switch tab {
         case .sessions: SessionsScreen()
         case .schedules: SchedulesScreen()
+        }
+    }
+
+    private func waitingCount(_ tab: ShellTab) -> Int {
+        permissions.requests.reduce(0) { count, request in
+            let scheduled = isScheduled(request.sessionId)
+            return count + ((tab == .schedules) == scheduled ? 1 : 0)
+        }
+    }
+
+    private func isScheduled(_ sessionId: String) -> Bool {
+        if let session = sessions.session(sessionId) { return session.isScheduled }
+        return schedules.schedule(forSession: sessionId) != nil
+    }
+}
+
+private struct GSystemTabBar: UIViewRepresentable {
+    let tabs: [ShellTab]
+    let selected: ShellTab
+    let badges: [ShellTab: Int]
+    let onSelect: (ShellTab) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
+    func makeUIView(context: Context) -> UITabBar {
+        let bar = UITabBar()
+        bar.items = tabs.map { tab in
+            UITabBarItem(title: tab.title, image: UIImage(systemName: tab.icon), tag: tab.rawValue)
+        }
+        bar.tintColor = UIColor(Theme.Color.accent)
+        bar.delegate = context.coordinator
+        return bar
+    }
+
+    func updateUIView(_ bar: UITabBar, context: Context) {
+        context.coordinator.onSelect = onSelect
+        for item in bar.items ?? [] {
+            guard let tab = ShellTab(rawValue: item.tag) else { continue }
+            let count = badges[tab] ?? 0
+            let value = count > 0 ? "\(count)" : nil
+            if item.badgeValue != value { item.badgeValue = value }
+            if tab == selected, bar.selectedItem !== item { bar.selectedItem = item }
+        }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITabBar, context: Context) -> CGSize? {
+        let width = proposal.width ?? uiView.window?.bounds.width ?? 390
+        let fitted = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+        return CGSize(width: width, height: fitted.height)
+    }
+
+    final class Coordinator: NSObject, UITabBarDelegate {
+        var onSelect: (ShellTab) -> Void = { _ in }
+
+        func tabBar(_ tabBar: UITabBar, didSelect item: UITabBarItem) {
+            guard let tab = ShellTab(rawValue: item.tag) else { return }
+            onSelect(tab)
         }
     }
 }
