@@ -62,6 +62,20 @@ export async function startNewSessionDraft(
 	navigate(`/sessions/${d.id}`);
 }
 
+export async function startNewSessionDraftInCwd(
+	navigate: NavigateFunction,
+	cwd: string,
+): Promise<void> {
+	const drafts = useDraftSessionsStore.getState();
+	if (drafts.draft && drafts.draft.cwd !== cwd) {
+		drafts.updateDraft({ cwd, worktreeId: undefined, pendingActions: [] });
+		useSettingsStore.getState().setLastUsedWorkspace(cwd);
+		navigate(`/sessions/${drafts.draft.id}`);
+		return;
+	}
+	await startNewSessionDraft(navigate, { targetCwd: cwd });
+}
+
 /**
  * One-click shortcut launch. A shortcut carries no cwd, so this reuses the
  * existing draft in place if there is one (same single-slot rule as the
