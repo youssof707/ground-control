@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { SessionModeSchema, SessionStatusSchema } from "./schemas/claude_session";
-import { ScheduleStatusColorSchema } from "./schemas/schedules";
+import { BabysitConfigSchema } from "./schemas/app_settings";
+import { ScheduleKindSchema, ScheduleStatusColorSchema } from "./schemas/schedules";
 
 export const REMOTE_PORT_PROD = 41751;
 export const REMOTE_PORT_DEV = 41752;
@@ -64,6 +65,19 @@ export const RemoteScheduleSummarySchema = z.object({
 		.nullable(),
 	lastRunAt: z.number().nullable(),
 	running: z.boolean(),
+	title: z.string(),
+	prompt: z.string(),
+	cwd: z.string(),
+	folderName: z.string(),
+	model: z.string().nullable(),
+	kind: ScheduleKindSchema,
+	babysit: BabysitConfigSchema.nullable(),
+	alwaysShowStatus: z.boolean(),
+	chimeOnYellow: z.boolean(),
+	chimeOnRed: z.boolean(),
+	sessionId: z.string().nullable(),
+	lastSkipReason: z.string().nullable(),
+	lastError: z.string().nullable(),
 });
 export type RemoteScheduleSummary = z.infer<typeof RemoteScheduleSummarySchema>;
 
@@ -109,6 +123,36 @@ export type RemotePermissionDecisionBody = z.infer<
 export const RemoteSetScheduleEnabledBodySchema = z.object({
 	enabled: z.boolean(),
 });
+
+export const RemoteSetScheduleAlwaysShowBodySchema = z.object({
+	alwaysShowStatus: z.boolean(),
+});
+
+export const RemoteScheduleInputSchema = z.object({
+	title: z.string().max(200).optional(),
+	prompt: z.string().min(1).max(100_000),
+	cwd: z.string().min(1),
+	model: z.string().min(1).optional(),
+	kind: ScheduleKindSchema,
+	babysit: BabysitConfigSchema.optional(),
+	alwaysShowStatus: z.boolean().optional(),
+	chimeOnYellow: z.boolean().optional(),
+	chimeOnRed: z.boolean().optional(),
+});
+export type RemoteScheduleInput = z.infer<typeof RemoteScheduleInputSchema>;
+
+export const RemoteModelSchema = z.object({
+	value: z.string(),
+	displayName: z.string(),
+	description: z.string(),
+});
+export type RemoteModel = z.infer<typeof RemoteModelSchema>;
+
+export interface RemoteScheduleDefaults {
+	defaultModel: string | null;
+	defaultBabysit: z.infer<typeof BabysitConfigSchema> | null;
+	defaultCwd: string | null;
+}
 
 export type RemoteEvent =
 	| { type: "session"; session: RemoteSessionSummary }

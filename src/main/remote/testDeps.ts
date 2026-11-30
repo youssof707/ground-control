@@ -65,6 +65,12 @@ export interface FakeWorld {
 	broker: { listPending: ReturnType<typeof vi.fn>; respond: ReturnType<typeof vi.fn> };
 	runSchedule: ReturnType<typeof vi.fn>;
 	setScheduleEnabled: ReturnType<typeof vi.fn>;
+	createSchedule: ReturnType<typeof vi.fn>;
+	updateSchedule: ReturnType<typeof vi.fn>;
+	removeSchedule: ReturnType<typeof vi.fn>;
+	stopScheduledRun: ReturnType<typeof vi.fn>;
+	clearScheduleStatus: ReturnType<typeof vi.fn>;
+	setScheduleAlwaysShow: ReturnType<typeof vi.fn>;
 	directoryExists: ReturnType<typeof vi.fn>;
 	holdQueuedMessages: ReturnType<typeof vi.fn>;
 }
@@ -97,6 +103,20 @@ export function makeWorld(): FakeWorld {
 	};
 	const runSchedule = vi.fn(async () => undefined);
 	const setScheduleEnabled = vi.fn(async () => undefined);
+	const createSchedule = vi.fn(async (input: Partial<Schedule>) => {
+		const schedule = makeSchedule({ ...input, id: "sch-new" });
+		schedules.push(schedule);
+		return schedule;
+	});
+	const updateSchedule = vi.fn(async (id: string, input: Partial<Schedule>) => {
+		const index = schedules.findIndex((s) => s.id === id);
+		schedules[index] = { ...schedules[index], ...input };
+		return schedules[index];
+	});
+	const removeSchedule = vi.fn(async () => undefined);
+	const stopScheduledRun = vi.fn(async () => undefined);
+	const clearScheduleStatus = vi.fn(async () => undefined);
+	const setScheduleAlwaysShow = vi.fn(async () => undefined);
 	const directoryExists = vi.fn(async () => true);
 	const holdQueuedMessages = vi.fn();
 	const deps: RemoteDeps = {
@@ -111,6 +131,18 @@ export function makeWorld(): FakeWorld {
 		getSchedule: (id) => schedules.find((s) => s.id === id),
 		runSchedule,
 		setScheduleEnabled,
+		createSchedule: createSchedule as unknown as RemoteDeps["createSchedule"],
+		updateSchedule: updateSchedule as unknown as RemoteDeps["updateSchedule"],
+		removeSchedule,
+		stopScheduledRun,
+		clearScheduleStatus,
+		setScheduleAlwaysShow,
+		scheduleDefaults: () => ({
+			defaultModel: null,
+			defaultBabysit: null,
+			defaultCwd: "/Users/me/proj",
+		}),
+		listModels: async () => [{ value: "opus", displayName: "Opus", description: "" }],
 		addBroadcastTap: (tap) => {
 			taps.add(tap);
 			return () => {
@@ -133,6 +165,12 @@ export function makeWorld(): FakeWorld {
 		broker,
 		runSchedule,
 		setScheduleEnabled,
+		createSchedule,
+		updateSchedule,
+		removeSchedule,
+		stopScheduledRun,
+		clearScheduleStatus,
+		setScheduleAlwaysShow,
 		directoryExists,
 		holdQueuedMessages,
 	};

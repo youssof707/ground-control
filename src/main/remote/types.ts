@@ -2,6 +2,7 @@ import type { SessionManager } from "../sessions/SessionManager";
 import type { PermissionBroker } from "../sessions/PermissionBroker";
 import type { ClaudeSessionFull } from "../../shared/schemas/claude_session";
 import type { Schedule } from "../../shared/schemas/schedules";
+import type { RemoteModel, RemoteScheduleDefaults, RemoteScheduleInput } from "../../shared/remote";
 
 export type BroadcastTap = (channel: string, payload: unknown) => void;
 
@@ -20,6 +21,14 @@ export interface RemoteDeps {
 	getSchedule(id: string): Schedule | undefined;
 	runSchedule(id: string): Promise<unknown>;
 	setScheduleEnabled(id: string, enabled: boolean): Promise<unknown>;
+	createSchedule(input: RemoteScheduleInput): Promise<Schedule>;
+	updateSchedule(id: string, input: RemoteScheduleInput): Promise<Schedule>;
+	removeSchedule(id: string): Promise<unknown>;
+	stopScheduledRun(sessionId: string): Promise<unknown>;
+	clearScheduleStatus(id: string): Promise<unknown>;
+	setScheduleAlwaysShow(id: string, alwaysShowStatus: boolean): Promise<unknown>;
+	scheduleDefaults(): RemoteScheduleDefaults;
+	listModels(): Promise<RemoteModel[]>;
 	addBroadcastTap(tap: BroadcastTap): () => void;
 	holdQueuedMessages(sessionId: string): void;
 	appVersion(): string;

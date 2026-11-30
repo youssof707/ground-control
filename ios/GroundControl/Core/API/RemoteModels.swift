@@ -120,15 +120,180 @@ struct RemoteScheduleStatus: Codable, Hashable, Sendable {
 struct RemoteScheduleSummary: Codable, Identifiable, Hashable, Sendable {
     let id: String
     let name: String
-    let enabled: Bool
+    var enabled: Bool
     let timingLabel: String
     let nextRunAt: Double?
-    let lastStatus: RemoteScheduleStatus?
+    var lastStatus: RemoteScheduleStatus?
     let lastRunAt: Double?
     let running: Bool
+    let title: String?
+    let prompt: String?
+    let cwd: String?
+    let folderName: String?
+    let model: String?
+    let kind: ScheduleKind?
+    let babysit: BabysitConfig?
+    var alwaysShowStatus: Bool?
+    let chimeOnYellow: Bool?
+    let chimeOnRed: Bool?
+    let sessionId: String?
+    let lastSkipReason: String?
+    let lastError: String?
 
     var nextRunDate: Date? { nextRunAt.map(Date.init(ms:)) }
     var lastRunDate: Date? { lastRunAt.map(Date.init(ms:)) }
+    var isEditable: Bool { kind != nil && prompt != nil && cwd != nil }
+}
+
+enum ScheduleKind: Codable, Hashable, Sendable {
+    case once(at: Double)
+    case repeating(everyMs: Double)
+    case daily(minuteOfDay: Int)
+    case weekly(days: [Int], minuteOfDay: Int)
+
+    private enum Keys: String, CodingKey { case type, at, everyMs, minuteOfDay, days }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        switch try c.decode(String.self, forKey: .type) {
+        case "once": self = .once(at: try c.decode(Double.self, forKey: .at))
+        case "repeat": self = .repeating(everyMs: try c.decode(Double.self, forKey: .everyMs))
+        case "daily": self = .daily(minuteOfDay: try c.decode(Int.self, forKey: .minuteOfDay))
+        case "weekly":
+            self = .weekly(
+                days: try c.decode([Int].self, forKey: .days),
+                minuteOfDay: try c.decode(Int.self, forKey: .minuteOfDay)
+            )
+        default:
+            throw DecodingError.dataCorruptedError(forKey: .type, in: c, debugDescription: "Unknown schedule kind")
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: Keys.self)
+        switch self {
+        case .once(let at):
+            try c.encode("once", forKey: .type)
+            try c.encode(at, forKey: .at)
+        case .repeating(let everyMs):
+            try c.encode("repeat", forKey: .type)
+            try c.encode(everyMs, forKey: .everyMs)
+        case .daily(let minuteOfDay):
+            try c.encode("daily", forKey: .type)
+            try c.encode(minuteOfDay, forKey: .minuteOfDay)
+        case .weekly(let days, let minuteOfDay):
+            try c.encode("weekly", forKey: .type)
+            try c.encode(days, forKey: .days)
+            try c.encode(minuteOfDay, forKey: .minuteOfDay)
+        }
+    }
+}
+
+enum BabysitGateRule: Codable, Hashable, Sendable {
+    case none
+    case approve
+    case deny(message: String)
+
+    private enum Keys: String, CodingKey { case action, message }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        switch try c.decode(String.self, forKey: .action) {
+        case "approve": self = .approve
+        case "deny": self = .deny(message: (try? c.decode(String.self, forKey: .message)) ?? "")
+        default: self = .none
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: Keys.self)
+        switch self {
+        case .none: try c.encode("none", forKey: .action)
+        case .approve: try c.encode("approve", forKey: .action)
+        case .deny(let message):
+            try c.encode("deny", forKey: .action)
+            try c.encode(message, forKey: .message)
+        }
+    }
+}
+
+enum BabysitQuestionRule: Codable, Hashable, Sendable {
+    case none
+    case answer(message: String)
+
+    private enum Keys: String, CodingKey { case action, message }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        if try c.decode(String.self, forKey: .action) == "answer",
+           let message = try? c.decode(String.self, forKey: .message) {
+            self = .answer(message: message)
+        } else {
+            self = .none
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: Keys.self)
+        switch self {
+        case .none: try c.encode("none", forKey: .action)
+        case .answer(let message):
+            try c.encode("answer", forKey: .action)
+            try c.encode(message, forKey: .message)
+        }
+    }
+}
+
+struct BabysitConfig: Codable, Hashable, Sendable {
+    var plan: BabysitGateRule
+    var permission: BabysitGateRule
+    var question: BabysitQuestionRule
+    var keepAwake: Bool
+    var autoResume: Bool
+
+    static let empty = BabysitConfig(plan: .none, permission: .none, question: .none, keepAwake: false, autoResume: false)
+
+    var isArmed: Bool {
+        permission != .none || question != .none || autoResume
+    }
+}
+
+struct RemoteScheduleInput: Encodable, Sendable {
+    let title: String?
+    let prompt: String
+    let cwd: String
+    let model: String?
+    let kind: ScheduleKind
+    let babysit: BabysitConfig
+    let alwaysShowStatus: Bool
+    let chimeOnYellow: Bool
+    let chimeOnRed: Bool
+}
+
+struct RemoteScheduleResponse: Decodable, Sendable {
+    let schedule: RemoteScheduleSummary
+}
+
+struct RemoteScheduleDefaults: Decodable, Sendable {
+    let defaultModel: String?
+    let defaultBabysit: BabysitConfig?
+    let defaultCwd: String?
+}
+
+struct RemoteModel: Decodable, Identifiable, Hashable, Sendable {
+    let value: String
+    let displayName: String
+    let description: String
+
+    var id: String { value }
+}
+
+struct RemoteModelsResponse: Decodable, Sendable {
+    let models: [RemoteModel]
+}
+
+struct RemoteSetScheduleAlwaysShowBody: Encodable, Sendable {
+    let alwaysShowStatus: Bool
 }
 
 struct RemoteWorkspace: Codable, Identifiable, Hashable, Sendable {

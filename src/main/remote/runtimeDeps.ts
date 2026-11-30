@@ -4,7 +4,14 @@ import * as sessionStore from "../core/store/claude_session";
 import * as schedulesStore from "../core/store/schedules";
 import type { SessionsRuntime } from "../ipc/sessionsHandlers";
 import { directoryExists } from "../sessions/fsUtils";
-import { setScheduleEnabled } from "../sessions/scheduleMutations";
+import {
+	createSchedule,
+	pushSchedules,
+	removeSchedule,
+	setScheduleEnabled,
+	updateSchedule,
+} from "../sessions/scheduleMutations";
+import { clearStatus } from "../sessions/scheduleStatus";
 import { SESSION_HOLD_QUEUE_CHANNEL } from "../../shared/remote";
 import { addBroadcastTap, broadcast } from "../windows";
 import { machineName } from "./pairing";
@@ -24,6 +31,36 @@ export function buildRemoteDeps(runtime: SessionsRuntime): RemoteDeps {
 		runSchedule: (id) => runtime.runner.runNow(id),
 		setScheduleEnabled: (id, enabled) =>
 			setScheduleEnabled(runtime.runner, id, enabled),
+		createSchedule: (input) =>
+			createSchedule(runtime.runner, {
+				...input,
+				babysit: input.babysit ?? appSettings.get().defaultBabysit,
+			}),
+		updateSchedule: (id, input) => updateSchedule(runtime.runner, { ...input, id }),
+		removeSchedule: (id) => removeSchedule(runtime.runner, id),
+		stopScheduledRun: (sessionId) => runtime.manager.stopScheduledRun(sessionId),
+		clearScheduleStatus: (id) => clearStatus(id),
+		setScheduleAlwaysShow: async (id, alwaysShowStatus) => {
+			const updated = await schedulesStore.update(id, { alwaysShowStatus });
+			if (!updated) throw new Error("Scheduled job not found");
+			runtime.runner.upsert(updated);
+			pushSchedules();
+			return updated;
+		},
+		scheduleDefaults: () => {
+			const settings = appSettings.get();
+			return {
+				defaultModel: settings.defaultModel ?? null,
+				defaultBabysit: settings.defaultBabysit ?? null,
+				defaultCwd: settings.lastUsedWorkspace ?? null,
+			};
+		},
+		listModels: async () =>
+			(await runtime.manager.supportedModels()).map((m) => ({
+				value: m.value,
+				displayName: m.displayName,
+				description: m.description,
+			})),
 		addBroadcastTap,
 		holdQueuedMessages: (sessionId) =>
 			broadcast(SESSION_HOLD_QUEUE_CHANNEL, { sessionId }),
