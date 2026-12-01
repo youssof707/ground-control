@@ -74,7 +74,6 @@ struct SchedulesScreen: View {
     private func toggleGroup(_ id: String) {
         var next = collapsed
         if next.contains(id) { next.remove(id) } else { next.insert(id) }
-        GHaptics.light()
         withAnimation(Theme.Motion.spring) {
             collapsedRaw = next.sorted().joined(separator: "\n")
         }

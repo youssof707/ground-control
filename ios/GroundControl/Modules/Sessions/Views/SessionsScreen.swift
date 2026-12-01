@@ -4,6 +4,7 @@ struct SessionsScreen: View {
     @State private var store = SessionsStore.shared
     @State private var permissions = PermissionsStore.shared
     @State private var newOpen = false
+    @State private var newCwd: String?
     @State private var actionError: String?
     @State private var renaming: RemoteSessionSummary?
     @State private var deleting: RemoteSessionSummary?
@@ -31,7 +32,7 @@ struct SessionsScreen: View {
                     GConnectionDot()
                         .padding(.trailing, Theme.Space.s1)
                     GIconButton(GSymbol.gear, label: "Settings") { shell.push(.settings) }
-                    GButton("New", icon: GSymbol.plus, variant: .primary, size: .sm) { newOpen = true }
+                    GButton("New", icon: GSymbol.plus, variant: .primary, size: .sm) { openNew(nil) }
                 }
             }
             content
@@ -43,7 +44,7 @@ struct SessionsScreen: View {
             if !permissions.loaded { await permissions.load() }
         }
         .gSheet(isPresented: $newOpen, title: "New session") { dismiss in
-            NewSessionSheet { session in
+            NewSessionSheet(initialCwd: newCwd) { session in
                 dismiss()
                 shell.push(.session(session.id))
             }
@@ -74,10 +75,14 @@ struct SessionsScreen: View {
         Set(collapsedRaw.split(separator: "\n").map(String.init))
     }
 
+    private func openNew(_ cwd: String?) {
+        newCwd = cwd
+        newOpen = true
+    }
+
     private func toggleSection(_ id: String) {
         var next = collapsed
         if next.contains(id) { next.remove(id) } else { next.insert(id) }
-        GHaptics.light()
         withAnimation(Theme.Motion.spring) {
             collapsedRaw = next.sorted().joined(separator: "\n")
         }
@@ -101,7 +106,7 @@ struct SessionsScreen: View {
                     title: "No sessions yet",
                     message: "Start one here, or on your Mac. New sessions show up instantly."
                 ) {
-                    GButton("New session", icon: GSymbol.plus, variant: .primary) { newOpen = true }
+                    GButton("New session", icon: GSymbol.plus, variant: .primary) { openNew(nil) }
                 }
                 .padding(.top, 120)
             }
@@ -134,7 +139,7 @@ struct SessionsScreen: View {
                 }
                 ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
                     let folded = collapsed.contains(section.id)
-                    SessionSectionHeader(section: section, collapsed: folded) { toggleSection(section.id) }
+                    SessionSectionHeader(section: section, collapsed: folded, onToggle: { toggleSection(section.id) }, onNew: { openNew($0) })
                         .padding(.horizontal, Theme.Space.s3)
                         .padding(.bottom, folded ? 0 : Theme.Space.s1)
                         .padding(.top, index > 0 || !waiting.isEmpty ? Theme.Space.s5 : 0)

@@ -22,6 +22,7 @@ enum WorkspaceSectionMemory {
 }
 
 struct NewSessionSheet: View {
+    var initialCwd: String?
     let onStarted: (RemoteSessionSummary) -> Void
     @State private var model = NewSessionModel()
     @State private var selected: String?
@@ -87,8 +88,12 @@ struct NewSessionSheet: View {
         .animation(Theme.Motion.spring, value: error)
         .animation(Theme.Motion.overlay, value: workspacesPhase)
         .task {
+            if selected == nil { selected = initialCwd }
             await model.load()
             if selected == nil { selected = model.workspaces?.first?.cwd }
+            if let selected, let index = model.workspaces?.firstIndex(where: { $0.cwd == selected }), index >= collapsedCount {
+                showAll = true
+            }
         }
     }
 

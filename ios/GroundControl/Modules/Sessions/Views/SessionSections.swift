@@ -11,6 +11,12 @@ struct SessionSection: Identifiable, Hashable {
 
     var running: Int { sessions.filter(\.isRunning).count }
 
+    var cwd: String? {
+        let folders = Set(sessions.map(\.cwd))
+        guard folders.count == 1, let only = folders.first, !only.isEmpty else { return nil }
+        return only
+    }
+
     static func build(_ sessions: [RemoteSessionSummary]) -> [SessionSection] {
         var folders: [String: [RemoteSessionSummary]] = [:]
         var worktrees: [String: (RemoteSessionWorktree, [RemoteSessionSummary])] = [:]
@@ -97,6 +103,7 @@ struct SessionSectionHeader: View {
     let section: SessionSection
     let collapsed: Bool
     let onToggle: () -> Void
+    var onNew: ((String) -> Void)?
 
     private var icon: String {
         switch section.kind {
@@ -108,6 +115,15 @@ struct SessionSectionHeader: View {
 
     var body: some View {
         let tint = section.color.label
+        HStack(spacing: Theme.Space.s1) {
+            toggle(tint: tint)
+            if let onNew, let cwd = section.cwd {
+                GIconButton(GSymbol.plus, label: "New session in \(section.title)", size: .sm) { onNew(cwd) }
+            }
+        }
+    }
+
+    private func toggle(tint: Color) -> some View {
         Button(action: onToggle) {
             HStack(spacing: 7) {
                 GIcon(GSymbol.chevronRight, size: 9)
@@ -121,10 +137,6 @@ struct SessionSectionHeader: View {
                     .foregroundStyle(tint)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                Text("\(section.sessions.count)")
-                    .font(Theme.Font.mono(11))
-                    .foregroundStyle(Theme.Color.textFaint)
-                    .contentTransition(.numericText(value: Double(section.sessions.count)))
                 Spacer(minLength: Theme.Space.s2)
                 if collapsed && section.running > 0 {
                     HStack(spacing: 5) {
@@ -142,7 +154,7 @@ struct SessionSectionHeader: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(GPressStyle(pressedOpacity: 0.6))
-        .accessibilityLabel("\(section.title), \(section.sessions.count == 1 ? "1 session" : "\(section.sessions.count) sessions")")
+        .accessibilityLabel(section.title)
         .accessibilityValue(collapsed ? "Collapsed" : "Expanded")
         .animation(Theme.Motion.spring, value: collapsed)
     }
