@@ -5,6 +5,9 @@ struct SessionsScreen: View {
     @State private var permissions = PermissionsStore.shared
     @State private var newOpen = false
     @State private var actionError: String?
+    @State private var renaming: RemoteSessionSummary?
+    @State private var deleting: RemoteSessionSummary?
+    @AppStorage("sessions.collapsedSections") private var collapsedRaw = ""
     @Environment(ShellModel.self) private var shell
 
     private enum Phase: Hashable { case loading, failed, empty, list }
@@ -45,6 +48,39 @@ struct SessionsScreen: View {
                 shell.push(.session(session.id))
             }
         }
+        .gRenameSession($renaming)
+        .gConfirm(
+            isPresented: deleteBinding,
+            title: "Delete \(deleting?.displayTitle ?? "session")?",
+            message: "It stops if it's running, and is removed from your Mac.",
+            confirmLabel: "Delete"
+        ) {
+            guard let session = deleting else { return }
+            do {
+                try await store.delete(session.id)
+            } catch {
+                GHaptics.error()
+                throw error
+            }
+            GHaptics.success()
+        }
+    }
+
+    private var deleteBinding: Binding<Bool> {
+        Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })
+    }
+
+    private var collapsed: Set<String> {
+        Set(collapsedRaw.split(separator: "\n").map(String.init))
+    }
+
+    private func toggleSection(_ id: String) {
+        var next = collapsed
+        if next.contains(id) { next.remove(id) } else { next.insert(id) }
+        GHaptics.light()
+        withAnimation(Theme.Motion.spring) {
+            collapsedRaw = next.sorted().joined(separator: "\n")
+        }
     }
 
     @ViewBuilder
@@ -79,8 +115,11 @@ struct SessionsScreen: View {
     private var list: some View {
         let sessions = sessions
         let waiting = sessions.filter(needsYou)
-        let rest = sessions.filter { !needsYou($0) }
-        let order = waiting.map { "w:" + $0.id } + rest.map { "r:" + $0.id }
+        let sections = SessionSection.build(sessions.filter { !needsYou($0) })
+        let collapsed = collapsed
+        let order = waiting.map { "w:" + $0.id } + sections.flatMap { section in
+            ["s:" + section.id] + (collapsed.contains(section.id) ? [] : section.sessions.map { "r:" + $0.id })
+        }
         return GRefreshableScroll(action: refresh) {
             LazyVStack(alignment: .leading, spacing: Theme.Space.s2) {
                 if let error = store.error ?? actionError {
@@ -90,12 +129,17 @@ struct SessionsScreen: View {
                 if !waiting.isEmpty {
                     sectionLabel("Needs you", count: waiting.count, tone: .warn)
                         .transition(.opacity)
-                    ForEach(waiting) { row($0) }
-                    sectionLabel("Recent", count: nil, tone: .neutral)
-                        .padding(.top, Theme.Space.s3)
-                        .transition(.opacity)
+                    ForEach(waiting) { row($0, showsFolder: true) }
                 }
-                ForEach(rest) { row($0) }
+                ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
+                    let folded = collapsed.contains(section.id)
+                    SessionSectionHeader(section: section, collapsed: folded) { toggleSection(section.id) }
+                        .padding(.top, index > 0 || !waiting.isEmpty ? Theme.Space.s3 : 0)
+                        .transition(.opacity)
+                    if !folded {
+                        ForEach(section.sessions) { row($0, showsFolder: section.kind != .folder) }
+                    }
+                }
             }
             .padding(.horizontal, Theme.Space.s3)
             .padding(.top, Theme.Space.s3)
@@ -105,14 +149,15 @@ struct SessionsScreen: View {
         }
     }
 
-    private func row(_ session: RemoteSessionSummary) -> some View {
+    private func row(_ session: RemoteSessionSummary, showsFolder: Bool) -> some View {
         Button {
             shell.push(.session(session.id))
         } label: {
             SessionRow(
                 session: session,
                 pendingCount: pendingCount(session),
-                pendingToolName: permissions.requests(for: session.id).first?.toolName
+                pendingToolName: permissions.requests(for: session.id).first?.toolName,
+                showsFolder: showsFolder
             )
         }
         .buttonStyle(GRowPressStyle())
@@ -123,12 +168,23 @@ struct SessionsScreen: View {
             } label: {
                 Label("Open", systemImage: GSymbol.chevronRight)
             }
+            Button {
+                renaming = session
+            } label: {
+                Label("Rename", systemImage: GSymbol.pencil)
+            }
             if session.isRunning {
                 Button(role: .destructive) {
                     interrupt(session)
                 } label: {
                     Label("Interrupt", systemImage: GSymbol.stop)
                 }
+            }
+            Divider()
+            Button(role: .destructive) {
+                deleting = session
+            } label: {
+                Label("Delete", systemImage: GSymbol.trash)
             }
         }
         .transition(.opacity.combined(with: .scale(scale: 0.96)))
@@ -182,6 +238,7 @@ struct SessionRow: View {
     let session: RemoteSessionSummary
     var pendingCount: Int
     var pendingToolName: String?
+    var showsFolder = true
 
     var body: some View {
         let needsYou = pendingCount > 0
@@ -196,16 +253,18 @@ struct SessionRow: View {
                 GStatusPill(status: needsYou ? .awaitingPermission : session.status, mode: session.mode, pendingToolName: pendingToolName)
             }
             HStack(spacing: 6) {
-                GIcon(GSymbol.folder, size: 10, weight: .medium)
-                    .foregroundStyle(Theme.Color.textFaint)
-                Text(session.folderName)
-                    .font(Theme.Font.mono(11.5))
-                    .foregroundStyle(Theme.Color.textMute)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Text("·")
-                    .font(Theme.Font.sm)
-                    .foregroundStyle(Theme.Color.textFaint)
+                if showsFolder {
+                    GIcon(GSymbol.folder, size: 10, weight: .medium)
+                        .foregroundStyle(Theme.Color.textFaint)
+                    Text(session.folderName)
+                        .font(Theme.Font.mono(11.5))
+                        .foregroundStyle(Theme.Color.textMute)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Text("·")
+                        .font(Theme.Font.sm)
+                        .foregroundStyle(Theme.Color.textFaint)
+                }
                 TimelineView(.periodic(from: .now, by: 30)) { context in
                     let label = RelativeTime.past(session.updatedDate, now: context.date)
                     Text(label)

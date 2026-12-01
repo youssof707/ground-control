@@ -1,9 +1,15 @@
 import type { FastifyInstance } from "fastify";
 import {
+	REMOTE_MESSAGE_BODY_LIMIT,
+	RemoteRenameSessionBodySchema,
 	RemoteSendMessageBodySchema,
 	RemoteStartSessionBodySchema,
+	type RemoteSendMessageBody,
 } from "../../../shared/remote";
-import type { ClaudeSession } from "../../../shared/schemas/claude_session";
+import type {
+	ClaudeSession,
+	UserContentBlock,
+} from "../../../shared/schemas/claude_session";
 import { HttpError, parseBody } from "../httpError";
 import { projectTranscript } from "../projection";
 import type { RemoteDeps } from "../types";
@@ -66,6 +72,16 @@ function waitForNewSession(
 	});
 }
 
+export function messageBlocks(body: RemoteSendMessageBody): UserContentBlock[] {
+	const blocks: UserContentBlock[] = body.images.map((image) => ({
+		type: "image",
+		source: { type: "base64", media_type: image.mediaType, data: image.data },
+	}));
+	const text = body.text.trim();
+	if (text) blocks.push({ type: "text", text });
+	return blocks;
+}
+
 export async function interruptSession(deps: RemoteDeps, id: string): Promise<void> {
 	if (!deps.manager.getSession(id)) return;
 	deps.holdQueuedMessages(id);
@@ -120,19 +136,36 @@ export function registerSessionRoutes(app: FastifyInstance, deps: RemoteDeps): v
 		return { session: summary };
 	});
 
-	app.post<IdParams>("/v1/sessions/:id/messages", async (request, reply) => {
-		const body = parseBody(RemoteSendMessageBodySchema, request.body);
-		const id = request.params.id;
-		const { stored, live } = requireSession(deps, id);
-		if (!live) {
-			if (!stored?.sdkSessionId) {
-				throw new HttpError(409, "This session can't be resumed");
+	app.post<IdParams>(
+		"/v1/sessions/:id/messages",
+		{ bodyLimit: REMOTE_MESSAGE_BODY_LIMIT },
+		async (request, reply) => {
+			const body = parseBody(RemoteSendMessageBodySchema, request.body);
+			const id = request.params.id;
+			const { stored, live } = requireSession(deps, id);
+			if (!live) {
+				if (!stored?.sdkSessionId) {
+					throw new HttpError(409, "This session can't be resumed");
+				}
+				await resumeOnce(id);
 			}
-			await resumeOnce(id);
-		}
-		deps.manager.pushUserMessage(id, [{ type: "text", text: body.text }], {
-			broadcast: true,
-		});
+			deps.manager.pushUserMessage(id, messageBlocks(body), {
+				broadcast: true,
+			});
+			return reply.code(204).send();
+		},
+	);
+
+	app.patch<IdParams>("/v1/sessions/:id", async (request, reply) => {
+		const body = parseBody(RemoteRenameSessionBodySchema, request.body);
+		requireSession(deps, request.params.id);
+		await deps.renameSession(request.params.id, body.title);
+		return reply.code(204).send();
+	});
+
+	app.delete<IdParams>("/v1/sessions/:id", async (request, reply) => {
+		requireSession(deps, request.params.id);
+		await deps.deleteSession(request.params.id);
 		return reply.code(204).send();
 	});
 

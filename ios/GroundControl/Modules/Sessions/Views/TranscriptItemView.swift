@@ -23,9 +23,9 @@ struct TranscriptItemView: View {
         }
     }
 
-    static func spacing(previous: RemoteTranscriptItem?, current: RemoteTranscriptItem) -> CGFloat {
+    static func spacing(previous: RemoteTranscriptKind?, current: RemoteTranscriptKind) -> CGFloat {
         guard let previous else { return 0 }
-        switch (previous.kind, current.kind) {
+        switch (previous, current) {
         case (_, .user): return 22
         case (.user, _): return 18
         case (.tool, .tool), (.thinking, .tool), (.tool, .thinking): return 5
@@ -36,24 +36,200 @@ struct TranscriptItemView: View {
     }
 }
 
+enum TranscriptUnit: Identifiable, Hashable {
+    case item(RemoteTranscriptItem)
+    case run(id: String, items: [RemoteTranscriptItem])
+
+    var id: String {
+        switch self {
+        case .item(let item): item.id
+        case .run(let id, _): id
+        }
+    }
+
+    var kind: RemoteTranscriptKind {
+        switch self {
+        case .item(let item): item.kind
+        case .run: .tool
+        }
+    }
+
+    static func build(_ items: [RemoteTranscriptItem]) -> [TranscriptUnit] {
+        var units: [TranscriptUnit] = []
+        var pending: [RemoteTranscriptItem] = []
+        func flush() {
+            guard let first = pending.first else { return }
+            if pending.contains(where: { $0.kind == .tool }) {
+                units.append(.run(id: "run:" + first.id, items: pending))
+            } else {
+                units.append(contentsOf: pending.map(TranscriptUnit.item))
+            }
+            pending = []
+        }
+        for item in items {
+            if item.kind == .tool || item.kind == .thinking {
+                pending.append(item)
+            } else {
+                flush()
+                units.append(.item(item))
+            }
+        }
+        flush()
+        return units
+    }
+}
+
+struct ToolRunView: View {
+    let items: [RemoteTranscriptItem]
+    let expanded: Bool
+    let isExpanded: (String) -> Bool
+    let onToggle: () -> Void
+    let onToggleItem: (String) -> Void
+
+    private var calls: Int {
+        items.filter { $0.kind == .tool && !$0.failedResultOnly }.count
+    }
+
+    private var failures: Int {
+        items.filter { $0.kind == .tool && $0.failed }.count
+    }
+
+    private var toolNames: String {
+        var seen = Set<String>()
+        var names: [String] = []
+        for item in items where item.kind == .tool && !item.failedResultOnly {
+            let name = item.toolName ?? "Tool"
+            if seen.insert(name).inserted { names.append(name) }
+        }
+        return names.count <= 3 ? names.joined(separator: ", ") : names.prefix(3).joined(separator: ", ") + ", …"
+    }
+
+    private var thinking: Bool {
+        items.contains { $0.kind == .thinking }
+    }
+
+    private var preview: String {
+        [toolNames, thinking ? "thinking" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    var body: some View {
+        let count = max(calls, 1)
+        let label = count == 1 ? "1 tool call" : "\(count) tool calls"
+        VStack(alignment: .leading, spacing: 5) {
+            Button(action: onToggle) {
+                HStack(spacing: 7) {
+                    GIcon(GSymbol.chevronRight, size: 8.5)
+                        .foregroundStyle(Theme.Color.textFaint)
+                        .rotationEffect(.degrees(expanded ? 90 : 0))
+                        .frame(width: 12)
+                    Text(label)
+                        .font(Theme.Font.mono(11.5))
+                        .foregroundStyle(Theme.Color.textMute)
+                        .lineLimit(1)
+                        .layoutPriority(1)
+                        .contentTransition(.numericText(value: Double(count)))
+                    if !toolNames.isEmpty {
+                        separator
+                        Text(toolNames)
+                            .font(Theme.Font.mono(11.5))
+                            .foregroundStyle(Theme.Color.textFaint)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                    if thinking {
+                        separator
+                        Text("thinking")
+                            .font(Theme.Font.mono(11.5))
+                            .foregroundStyle(Theme.Color.textFaint)
+                            .lineLimit(1)
+                            .fixedSize()
+                            .layoutPriority(1)
+                    }
+                    if failures > 0 {
+                        Text(failures == 1 ? "1 failed" : "\(failures) failed")
+                            .font(Theme.Font.mono(11.5))
+                            .foregroundStyle(Theme.Color.danger)
+                            .lineLimit(1)
+                            .fixedSize()
+                            .layoutPriority(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(minHeight: 28)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(GPressStyle(pressedOpacity: 0.6))
+            .accessibilityLabel(preview.isEmpty ? label : "\(label), \(preview)")
+            .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+            .animation(Theme.Motion.spring, value: count)
+            if expanded {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                        TranscriptItemView(item: item, expanded: isExpanded(item.id)) { onToggleItem(item.id) }
+                            .padding(.top, index > 0 ? TranscriptItemView.spacing(previous: items[index - 1].kind, current: item.kind) : 0)
+                    }
+                }
+                .transition(.opacity.combined(with: .offset(y: -4)))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var separator: some View {
+        Text("·")
+            .font(Theme.Font.mono(11.5))
+            .foregroundStyle(Theme.Color.textFaint)
+            .fixedSize()
+            .layoutPriority(1)
+    }
+}
+
 private struct UserBubble: View {
     let text: String
 
+    private static let imageMarker = "[Image]"
+
+    private var imageCount: Int {
+        text.components(separatedBy: "\n").filter { $0.trimmingCharacters(in: .whitespaces) == Self.imageMarker }.count
+    }
+
+    private var prose: String {
+        text.components(separatedBy: "\n")
+            .filter { $0.trimmingCharacters(in: .whitespaces) != Self.imageMarker }
+            .joined(separator: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     var body: some View {
-        Text(text)
-            .font(Theme.Font.base)
-            .foregroundStyle(Theme.Color.text)
-            .lineSpacing(4)
-            .textSelection(.enabled)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background(Theme.Color.surfaceHi, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
-            .overlay(
-                RoundedRectangle(cornerRadius: Theme.Radius.card)
-                    .strokeBorder(Theme.Color.border, lineWidth: Theme.Layout.hairline)
-            )
-            .padding(.leading, 44)
-            .frame(maxWidth: .infinity, alignment: .trailing)
+        let images = imageCount
+        let prose = prose
+        VStack(alignment: .trailing, spacing: 6) {
+            if images > 0 {
+                HStack(spacing: 5) {
+                    GIcon(GSymbol.photo, size: 10, weight: .medium)
+                    Text(images == 1 ? "1 image" : "\(images) images")
+                        .font(Theme.Font.make(.sm, .medium))
+                }
+                .foregroundStyle(Theme.Color.textDim)
+                .accessibilityElement(children: .combine)
+            }
+            if !prose.isEmpty {
+                Text(prose)
+                    .font(Theme.Font.base)
+                    .foregroundStyle(Theme.Color.text)
+                    .lineSpacing(4)
+                    .textSelection(.enabled)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(Theme.Color.surfaceHi, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.Radius.card)
+                .strokeBorder(Theme.Color.border, lineWidth: Theme.Layout.hairline)
+        )
+        .padding(.leading, 44)
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 }
 

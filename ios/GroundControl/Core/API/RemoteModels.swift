@@ -31,9 +31,34 @@ enum SessionMode: String, Codable, Hashable, Sendable {
     }
 }
 
+enum RemoteSectionColor: String, Codable, Hashable, Sendable {
+    case blue
+    case red
+    case gray
+
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = RemoteSectionColor(rawValue: raw) ?? .gray
+    }
+}
+
+struct RemoteSessionGroup: Codable, Hashable, Sendable {
+    let id: String
+    let name: String
+    let color: RemoteSectionColor
+    let createdAt: Double
+}
+
+struct RemoteSessionWorktree: Codable, Hashable, Sendable {
+    let id: String
+    let name: String
+    let baseDir: String
+    let color: RemoteSectionColor
+}
+
 struct RemoteSessionSummary: Codable, Identifiable, Hashable, Sendable {
     let id: String
-    let title: String
+    var title: String
     let status: SessionStatus
     let mode: SessionMode
     let cwd: String
@@ -42,6 +67,8 @@ struct RemoteSessionSummary: Codable, Identifiable, Hashable, Sendable {
     let updatedAt: Double
     let pendingPermissions: Int
     let isScheduled: Bool
+    var group: RemoteSessionGroup?
+    var worktree: RemoteSessionWorktree?
 
     var updatedDate: Date { Date(ms: updatedAt) }
     var isRunning: Bool { status == .running }
@@ -75,6 +102,7 @@ struct RemoteTranscriptItem: Codable, Identifiable, Hashable, Sendable {
     let isError: Bool?
 
     var failed: Bool { isError ?? false }
+    var failedResultOnly: Bool { failed && toolSummary == nil }
 }
 
 enum RemotePermissionKind: String, Codable, Hashable, Sendable {
@@ -315,8 +343,25 @@ struct RemoteStartSessionBody: Encodable, Sendable {
     let mode: SessionMode
 }
 
+enum RemoteImageMediaType: String, Codable, Hashable, Sendable {
+    case jpeg = "image/jpeg"
+    case png = "image/png"
+    case gif = "image/gif"
+    case webp = "image/webp"
+}
+
+struct RemoteImageAttachment: Encodable, Hashable, Sendable {
+    let mediaType: RemoteImageMediaType
+    let data: String
+}
+
 struct RemoteSendMessageBody: Encodable, Sendable {
     let text: String
+    let images: [RemoteImageAttachment]?
+}
+
+struct RemoteRenameSessionBody: Encodable, Sendable {
+    let title: String
 }
 
 enum RemotePermissionDecision: Encodable, Sendable {

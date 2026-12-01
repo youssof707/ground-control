@@ -2,6 +2,8 @@ import { app } from "electron";
 import * as appSettings from "../core/store/app_settings";
 import * as sessionStore from "../core/store/claude_session";
 import * as schedulesStore from "../core/store/schedules";
+import * as groupsStore from "../core/store/session_groups";
+import * as worktreesStore from "../core/store/worktrees";
 import type { SessionsRuntime } from "../ipc/sessionsHandlers";
 import { directoryExists } from "../sessions/fsUtils";
 import {
@@ -23,6 +25,10 @@ export function buildRemoteDeps(runtime: SessionsRuntime): RemoteDeps {
 		broker: runtime.broker,
 		listSessions: () => sessionStore.listSessions(),
 		getStoredSession: (id) => sessionStore.getSession(id),
+		getGroup: (id) => groupsStore.get(id),
+		getWorktree: (id) => worktreesStore.get(id),
+		renameSession: (id, title) => runtime.renameSession(id, title),
+		deleteSession: (id) => runtime.deleteSession(id),
 		lastUsedWorkspace: () => appSettings.get().lastUsedWorkspace,
 		defaultModel: () => appSettings.get().defaultModel,
 		directoryExists,

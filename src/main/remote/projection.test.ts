@@ -182,6 +182,8 @@ describe("summaries", () => {
 			updatedAt: 9_000,
 			pendingPermissions: 2,
 			isScheduled: true,
+			group: null,
+			worktree: null,
 		});
 	});
 

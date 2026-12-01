@@ -143,8 +143,22 @@ final class SessionsStore {
         sessions = Self.sorted(sessions)
     }
 
-    func send(_ sessionId: String, text: String) async throws {
-        try await SessionsRepository.send(sessionId, text: text)
+    func send(_ sessionId: String, text: String, images: [RemoteImageAttachment] = []) async throws {
+        try await SessionsRepository.send(sessionId, text: text, images: images)
+    }
+
+    func rename(_ sessionId: String, title: String) async throws {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        try await SessionsRepository.rename(sessionId, title: trimmed)
+        guard let index = sessions.firstIndex(where: { $0.id == sessionId }) else { return }
+        sessions[index].title = trimmed
+    }
+
+    func delete(_ sessionId: String) async throws {
+        try await SessionsRepository.delete(sessionId)
+        sessions.removeAll { $0.id == sessionId }
+        transcripts[sessionId] = nil
+        transcriptErrors[sessionId] = nil
     }
 
     func interrupt(_ sessionId: String) async throws {

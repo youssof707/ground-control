@@ -2,11 +2,28 @@ import { z } from "zod";
 import { SessionModeSchema, SessionStatusSchema } from "./schemas/claude_session";
 import { BabysitConfigSchema } from "./schemas/app_settings";
 import { ScheduleKindSchema, ScheduleStatusColorSchema } from "./schemas/schedules";
+import { WorktreeColorSchema } from "./schemas/worktrees";
 
 export const REMOTE_PORT_PROD = 41751;
 export const REMOTE_PORT_DEV = 41752;
 export const REMOTE_PAIR_SCHEME = "gcremote";
 export const SESSION_HOLD_QUEUE_CHANNEL = "session:holdQueue";
+
+export const RemoteSessionGroupSchema = z.object({
+	id: z.string(),
+	name: z.string(),
+	color: WorktreeColorSchema,
+	createdAt: z.number(),
+});
+export type RemoteSessionGroup = z.infer<typeof RemoteSessionGroupSchema>;
+
+export const RemoteSessionWorktreeSchema = z.object({
+	id: z.string(),
+	name: z.string(),
+	baseDir: z.string(),
+	color: WorktreeColorSchema,
+});
+export type RemoteSessionWorktree = z.infer<typeof RemoteSessionWorktreeSchema>;
 
 export const RemoteSessionSummarySchema = z.object({
 	id: z.string(),
@@ -19,6 +36,8 @@ export const RemoteSessionSummarySchema = z.object({
 	updatedAt: z.number(),
 	pendingPermissions: z.number(),
 	isScheduled: z.boolean(),
+	group: RemoteSessionGroupSchema.nullable(),
+	worktree: RemoteSessionWorktreeSchema.nullable(),
 });
 export type RemoteSessionSummary = z.infer<typeof RemoteSessionSummarySchema>;
 
@@ -101,9 +120,44 @@ export const RemoteStartSessionBodySchema = z.object({
 });
 export type RemoteStartSessionBody = z.infer<typeof RemoteStartSessionBodySchema>;
 
-export const RemoteSendMessageBodySchema = z.object({
-	text: z.string().min(1).max(100_000),
+export const REMOTE_IMAGE_MEDIA_TYPES = [
+	"image/jpeg",
+	"image/png",
+	"image/gif",
+	"image/webp",
+] as const;
+export const REMOTE_MAX_IMAGES = 8;
+export const REMOTE_MESSAGE_BODY_LIMIT = 40 * 1024 * 1024;
+
+export const RemoteImageAttachmentSchema = z.object({
+	mediaType: z.enum(REMOTE_IMAGE_MEDIA_TYPES),
+	data: z
+		.string()
+		.min(1)
+		.max(5 * 1024 * 1024)
+		.regex(/^[A-Za-z0-9+/]+={0,2}$/),
 });
+export type RemoteImageAttachment = z.infer<typeof RemoteImageAttachmentSchema>;
+
+export const RemoteSendMessageBodySchema = z
+	.object({
+		text: z.string().max(100_000).default(""),
+		images: z.array(RemoteImageAttachmentSchema).max(REMOTE_MAX_IMAGES).default([]),
+	})
+	.refine((body) => body.text.trim().length > 0 || body.images.length > 0, {
+		message: "Message is empty",
+	});
+
+const REMOTE_MAX_TITLE_LENGTH = 200;
+
+export const RemoteRenameSessionBodySchema = z.object({
+	title: z
+		.string()
+		.trim()
+		.min(1)
+		.transform((title) => title.slice(0, REMOTE_MAX_TITLE_LENGTH).trimEnd()),
+});
+export type RemoteRenameSessionBody = z.infer<typeof RemoteRenameSessionBodySchema>;
 export type RemoteSendMessageBody = z.infer<typeof RemoteSendMessageBodySchema>;
 
 export const RemotePermissionDecisionBodySchema = z.discriminatedUnion("behavior", [

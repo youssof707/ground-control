@@ -13,6 +13,7 @@ import {
 	projectPermission,
 	summarizeSchedule,
 	summarizeSession,
+	type SessionPlacement,
 } from "./projection";
 import type { RemoteDeps } from "./types";
 
@@ -35,6 +36,24 @@ function isSidequestRow(deps: RemoteDeps, session: ClaudeSession): boolean {
 	return !!session.sidequestParentId || deps.manager.isSidequest(session.id);
 }
 
+function placementOf(deps: RemoteDeps, session: ClaudeSession): SessionPlacement {
+	const group = session.groupId ? deps.getGroup(session.groupId) : undefined;
+	const worktree = session.worktreeId ? deps.getWorktree(session.worktreeId) : undefined;
+	return {
+		group: group
+			? { id: group.id, name: group.name, color: group.color, createdAt: group.createdAt }
+			: null,
+		worktree: worktree
+			? {
+				id: worktree.id,
+				name: worktree.displayName,
+				baseDir: worktree.baseDir,
+				color: worktree.color,
+			}
+			: null,
+	};
+}
+
 export function sessionSummary(
 	deps: RemoteDeps,
 	id: string,
@@ -52,7 +71,10 @@ export function sessionSummary(
 		messages: stored?.messages ?? [],
 	};
 	if (isSidequestRow(deps, merged)) return null;
-	return summarizeSession(merged, counts.get(id) ?? 0);
+	const placed = stored
+		? { ...merged, groupId: stored.groupId, worktreeId: stored.worktreeId ?? merged.worktreeId }
+		: merged;
+	return summarizeSession(merged, counts.get(id) ?? 0, placementOf(deps, placed));
 }
 
 export function listSessionSummaries(deps: RemoteDeps): RemoteSessionSummary[] {

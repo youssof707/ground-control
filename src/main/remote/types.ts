@@ -2,6 +2,8 @@ import type { SessionManager } from "../sessions/SessionManager";
 import type { PermissionBroker } from "../sessions/PermissionBroker";
 import type { ClaudeSessionFull } from "../../shared/schemas/claude_session";
 import type { Schedule } from "../../shared/schemas/schedules";
+import type { SessionGroup } from "../../shared/schemas/session_groups";
+import type { Worktree } from "../../shared/schemas/worktrees";
 import type { RemoteModel, RemoteScheduleDefaults, RemoteScheduleInput } from "../../shared/remote";
 
 export type BroadcastTap = (channel: string, payload: unknown) => void;
@@ -14,6 +16,10 @@ export interface RemoteDeps {
 	broker: Pick<PermissionBroker, "listPending" | "respond">;
 	listSessions(): ClaudeSessionFull[];
 	getStoredSession(id: string): ClaudeSessionFull | null;
+	getGroup(id: string): SessionGroup | undefined;
+	getWorktree(id: string): Worktree | undefined;
+	renameSession(id: string, title: string): Promise<void>;
+	deleteSession(id: string): Promise<void>;
 	lastUsedWorkspace(): string | undefined;
 	defaultModel(): string | undefined;
 	directoryExists(path: string): Promise<boolean>;

@@ -19,9 +19,20 @@ enum SessionsRepository {
         return response.session
     }
 
-    static func send(_ sessionId: String, text: String) async throws {
+    static func send(_ sessionId: String, text: String, images: [RemoteImageAttachment] = []) async throws {
+        let body = RemoteSendMessageBody(text: text, images: images.isEmpty ? nil : images)
         try await APIClient.current()
-            .requestVoid("POST", "/v1/sessions/\(sessionId.pathSegment)/messages", body: RemoteSendMessageBody(text: text), timeout: APIClient.slowTimeout)
+            .requestVoid("POST", "/v1/sessions/\(sessionId.pathSegment)/messages", body: body, timeout: APIClient.slowTimeout)
+    }
+
+    static func rename(_ sessionId: String, title: String) async throws {
+        try await APIClient.current()
+            .requestVoid("PATCH", "/v1/sessions/\(sessionId.pathSegment)", body: RemoteRenameSessionBody(title: title))
+    }
+
+    static func delete(_ sessionId: String) async throws {
+        try await APIClient.current()
+            .requestVoid("DELETE", "/v1/sessions/\(sessionId.pathSegment)", timeout: APIClient.slowTimeout)
     }
 
     static func interrupt(_ sessionId: String) async throws {
