@@ -3,6 +3,7 @@ import SwiftUI
 struct GTopBar<Leading: View, Trailing: View>: View {
     let title: String
     var subtitle: String?
+    var onTitleTap: (() -> Void)?
     let leading: Leading
     let trailing: Trailing
     @Environment(\.gPushed) private var pushed
@@ -11,11 +12,13 @@ struct GTopBar<Leading: View, Trailing: View>: View {
     init(
         title: String,
         subtitle: String? = nil,
+        onTitleTap: (() -> Void)? = nil,
         @ViewBuilder leading: () -> Leading,
         @ViewBuilder trailing: () -> Trailing
     ) {
         self.title = title
         self.subtitle = subtitle
+        self.onTitleTap = onTitleTap
         self.leading = leading()
         self.trailing = trailing()
     }
@@ -43,20 +46,7 @@ struct GTopBar<Leading: View, Trailing: View>: View {
             } else {
                 leading
             }
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title)
-                    .font(Theme.Font.make(showsBack ? .lg : .xl, .semibold))
-                    .tracking(-0.2)
-                    .foregroundStyle(Theme.Color.text)
-                    .lineLimit(1)
-                if let subtitle, !subtitle.isEmpty {
-                    Text(subtitle)
-                        .font(Theme.Font.make(.sm))
-                        .foregroundStyle(Theme.Color.textMute)
-                        .lineLimit(1)
-                }
-            }
-            .padding(.leading, showsBack ? -4 : 0)
+            titleBlock
             Spacer(minLength: Theme.Space.s1)
             trailing
         }
@@ -67,6 +57,37 @@ struct GTopBar<Leading: View, Trailing: View>: View {
         .background(Theme.Color.bg.ignoresSafeArea(edges: .top))
         .overlay(alignment: .bottom) { GDivider() }
     }
+
+    @ViewBuilder
+    private var titleBlock: some View {
+        if let onTitleTap {
+            Button(action: onTitleTap) {
+                titleText
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(GPressStyle(pressedOpacity: 0.6))
+            .accessibilityHint("Double tap to rename")
+        } else {
+            titleText
+        }
+    }
+
+    private var titleText: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(title)
+                .font(Theme.Font.make(showsBack ? .lg : .xl, .semibold))
+                .tracking(-0.2)
+                .foregroundStyle(Theme.Color.text)
+                .lineLimit(1)
+            if let subtitle, !subtitle.isEmpty {
+                Text(subtitle)
+                    .font(Theme.Font.make(.sm))
+                    .foregroundStyle(Theme.Color.textMute)
+                    .lineLimit(1)
+            }
+        }
+        .padding(.leading, showsBack ? -4 : 0)
+    }
 }
 
 extension GTopBar where Leading == EmptyView, Trailing == EmptyView {
@@ -76,7 +97,7 @@ extension GTopBar where Leading == EmptyView, Trailing == EmptyView {
 }
 
 extension GTopBar where Leading == EmptyView {
-    init(title: String, subtitle: String? = nil, @ViewBuilder trailing: () -> Trailing) {
-        self.init(title: title, subtitle: subtitle, leading: { EmptyView() }, trailing: trailing)
+    init(title: String, subtitle: String? = nil, onTitleTap: (() -> Void)? = nil, @ViewBuilder trailing: () -> Trailing) {
+        self.init(title: title, subtitle: subtitle, onTitleTap: onTitleTap, leading: { EmptyView() }, trailing: trailing)
     }
 }

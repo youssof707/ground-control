@@ -51,11 +51,13 @@ enum GNavPopSupport {
 final class GNavPopDelegates: NSObject {
     private weak var navigation: UINavigationController?
     private let edge: GEdgePopDelegate
-    private var content: GContentPopProxy?
+    private let gate: GFullPopGate
+    private var pan: UIPanGestureRecognizer?
 
     init(navigation: UINavigationController) {
         self.navigation = navigation
         edge = GEdgePopDelegate(navigation: navigation)
+        gate = GFullPopGate(navigation: navigation)
         super.init()
     }
 
@@ -64,11 +66,26 @@ final class GNavPopDelegates: NSObject {
         if let recognizer = navigation.interactivePopGestureRecognizer, recognizer.delegate !== edge {
             recognizer.delegate = edge
         }
-        guard let recognizer = navigation.interactiveContentPopGestureRecognizer,
-              !(recognizer.delegate is GContentPopProxy) else { return }
-        let proxy = GContentPopProxy(navigation: navigation, original: recognizer.delegate)
-        content = proxy
-        recognizer.delegate = proxy
+        navigation.interactiveContentPopGestureRecognizer?.isEnabled = false
+        guard pan == nil else { return }
+        let recognizer = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
+        recognizer.maximumNumberOfTouches = 1
+        recognizer.delegate = gate
+        navigation.view.addGestureRecognizer(recognizer)
+        pan = recognizer
+    }
+
+    @objc private func handlePan(_ recognizer: UIPanGestureRecognizer) {
+        guard recognizer.state == .ended,
+              let navigation,
+              navigation.viewControllers.count > 1,
+              navigation.transitionCoordinator == nil else { return }
+        let translation = recognizer.translation(in: navigation.view)
+        let velocity = recognizer.velocity(in: navigation.view)
+        let farEnough = translation.x > min(navigation.view.bounds.width * 0.2, 80)
+        let flicked = velocity.x > 450
+        guard farEnough || flicked, velocity.x > -60 else { return }
+        navigation.popViewController(animated: true)
     }
 }
 
@@ -86,52 +103,26 @@ final class GEdgePopDelegate: NSObject, UIGestureRecognizerDelegate {
     }
 }
 
-final class GContentPopProxy: NSObject, UIGestureRecognizerDelegate {
+final class GFullPopGate: NSObject, UIGestureRecognizerDelegate {
     private weak var navigation: UINavigationController?
-    private weak var original: UIGestureRecognizerDelegate?
 
-    init(navigation: UINavigationController, original: UIGestureRecognizerDelegate?) {
+    init(navigation: UINavigationController) {
         self.navigation = navigation
-        self.original = original
         super.init()
-    }
-
-    override func responds(to aSelector: Selector!) -> Bool {
-        super.responds(to: aSelector) || (original?.responds(to: aSelector) ?? false)
-    }
-
-    override func forwardingTarget(for aSelector: Selector!) -> Any? {
-        if let original, original.responds(to: aSelector) { return original }
-        return super.forwardingTarget(for: aSelector)
-    }
-
-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        original?.gestureRecognizer?(gestureRecognizer, shouldReceive: touch) ?? true
-    }
-
-    func gestureRecognizer(
-        _ gestureRecognizer: UIGestureRecognizer,
-        shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
-    ) -> Bool {
-        original?.gestureRecognizer?(gestureRecognizer, shouldRecognizeSimultaneouslyWith: otherGestureRecognizer) ?? false
-    }
-
-    func gestureRecognizer(
-        _ gestureRecognizer: UIGestureRecognizer,
-        shouldRequireFailureOf otherGestureRecognizer: UIGestureRecognizer
-    ) -> Bool {
-        original?.gestureRecognizer?(gestureRecognizer, shouldRequireFailureOf: otherGestureRecognizer) ?? false
     }
 
     func gestureRecognizer(
         _ gestureRecognizer: UIGestureRecognizer,
         shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer
     ) -> Bool {
-        original?.gestureRecognizer?(gestureRecognizer, shouldBeRequiredToFailBy: otherGestureRecognizer) ?? false
+        guard let navigation, navigation.viewControllers.count > 1,
+              let scroll = otherGestureRecognizer.view as? UIScrollView,
+              otherGestureRecognizer === scroll.panGestureRecognizer,
+              scroll.isDescendant(of: navigation.view) else { return false }
+        return !Self.scrollsHorizontally(scroll) || Self.atLeadingEdge(scroll)
     }
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        if original?.gestureRecognizerShouldBegin?(gestureRecognizer) == true { return true }
         guard let navigation,
               navigation.viewControllers.count > 1,
               navigation.transitionCoordinator == nil,
@@ -147,13 +138,29 @@ final class GContentPopProxy: NSObject, UIGestureRecognizerDelegate {
     private func startsInBlockingView(_ view: UIView?) -> Bool {
         var current = view
         while let next = current {
-            if next is UITextInput || next is UIControl { return true }
-            if let scroll = next as? UIScrollView, scroll.isScrollEnabled {
-                let inset = scroll.adjustedContentInset
-                if scroll.contentSize.width + inset.left + inset.right > scroll.bounds.width + 0.5 { return true }
+            if next is UISlider || next is UISwitch { return true }
+            if let input = next as? UIResponder & UITextInput, input.isFirstResponder { return true }
+            if let scroll = next as? UIScrollView, Self.scrollsHorizontally(scroll), !Self.atLeadingEdge(scroll) {
+                return true
             }
             current = next.superview
         }
         return false
+    }
+
+    private static func scrollsHorizontally(_ scroll: UIScrollView) -> Bool {
+        guard scroll.isScrollEnabled else { return false }
+        let inset = scroll.adjustedContentInset
+        return scroll.contentSize.width + inset.left + inset.right > scroll.bounds.width + 0.5
+    }
+
+    private static func atLeadingEdge(_ scroll: UIScrollView) -> Bool {
+        let rtl = scroll.effectiveUserInterfaceLayoutDirection == .rightToLeft
+        let inset = scroll.adjustedContentInset
+        if rtl {
+            let maxOffset = scroll.contentSize.width + inset.right - scroll.bounds.width
+            return scroll.contentOffset.x >= maxOffset - 0.5
+        }
+        return scroll.contentOffset.x <= -inset.left + 0.5
     }
 }

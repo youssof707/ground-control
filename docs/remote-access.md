@@ -1,7 +1,8 @@
 # Remote access over Tailscale
 
 Remote access lets the Ground Control iPhone app (`ios/`) drive this Mac. From the phone
-you can watch sessions live, read transcripts, send messages, interrupt, answer
+you can watch sessions live, read transcripts, send messages (with images), rename,
+delete and interrupt sessions, answer
 permission, plan and question prompts, start sessions in known folders, and fully manage
 scheduled jobs: create, edit (timing, model, folder, babysitter, status and chime options),
 delete, run, stop, pause, clear status and always show.
@@ -52,7 +53,8 @@ Ports: 41751 for packaged builds, 41752 for `npm run dev`.
 - **Reset pairing** (Settings → Remote) generates a new token, then restarts the server.
   That drops every open connection and invalidates every paired phone.
 - **No logging of bodies.** The remote Fastify instance runs with `logger: false` and no
-  request logging, so prompts never reach the log. The body limit is 1 MB. JSON bodies
+  request logging, so prompts never reach the log. The body limit is 1 MB, except
+  `POST /v1/sessions/:id/messages`, which allows 40 MB for image attachments. JSON bodies
   drop `__proto__` and `constructor` keys.
 - SSE forwards only whitelisted channels, translated into the contract below. Nothing
   else that goes through `windows.broadcast` (terminal output, activity log, and so on)
@@ -69,7 +71,9 @@ All JSON. Types and zod schemas live in `src/shared/remote.ts`. Errors are
 | GET | `/v1/sessions` | | `{sessions: SessionSummary[]}`, newest first, no sidequests |
 | GET | `/v1/sessions/:id/transcript` | | `{items: TranscriptItem[]}` |
 | POST | `/v1/sessions` | `{cwd, prompt, mode: "plan"\|"acceptEdits"}` | `{session: SessionSummary}` |
-| POST | `/v1/sessions/:id/messages` | `{text}` | 204 (409 if not live and not resumable) |
+| POST | `/v1/sessions/:id/messages` | `{text?, images?: {mediaType, data}[]}` | 204 (409 if not live and not resumable) |
+| PATCH | `/v1/sessions/:id` | `{title}` | 204 |
+| DELETE | `/v1/sessions/:id` | | 204 |
 | POST | `/v1/sessions/:id/interrupt` | | 204 |
 | GET | `/v1/permissions` | | `{requests: PermissionRequest[]}` |
 | POST | `/v1/permissions/:requestId` | `{behavior: "allow", answers?}` or `{behavior: "deny", message?}` | 204 |
@@ -88,7 +92,18 @@ All JSON. Types and zod schemas live in `src/shared/remote.ts`. Errors are
 | GET | `/v1/events` | | SSE stream |
 
 - `SessionSummary = {id, title, status, mode, cwd, folderName, model, updatedAt,
-  pendingPermissions, isScheduled}`.
+  pendingPermissions, isScheduled, group, worktree}`.
+  - `group` is `{id, name, color, createdAt}` or null, and `worktree` is
+    `{id, name, baseDir, color}` or null. The phone uses them to bucket sessions like the
+    desktop sidebar: groups win over worktrees, worktrees over folders. Folder and
+    worktree buckets sort by label, then groups newest first.
+- Messages need text or at least one image (up to 8). Images are base64 `image/jpeg`,
+  `image/png`, `image/gif` or `image/webp`, and become SDK image blocks ahead of the
+  text, like the desktop composer. The phone downscales them to 1568 px first.
+- Rename uses the same path as the desktop (`renameSessionById`). Titles over 200 chars
+  are cut to 200 instead of rejected. It locks the title and broadcasts `session:patch`. Delete uses `deleteSessionById` with the
+  on-delete hook, like a desktop delete, but there's no undo from the phone. Sidequests
+  404 for both.
 - `TranscriptItem = {id, ts, kind: "user"|"assistant"|"thinking"|"tool"|"marker", text,
   toolName?, toolSummary?, isError?}`.
   - Subagent traffic, injected user prose, system and result rows are dropped.

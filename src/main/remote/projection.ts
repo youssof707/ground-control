@@ -16,7 +16,9 @@ import type {
 	RemotePermissionKind,
 	RemotePermissionRequest,
 	RemoteScheduleSummary,
+	RemoteSessionGroup,
 	RemoteSessionSummary,
+	RemoteSessionWorktree,
 	RemoteTranscriptItem,
 } from "../../shared/remote";
 
@@ -205,9 +207,15 @@ export function folderNameOf(cwd: string): string {
 	return path.basename(cwd) || cwd;
 }
 
+export interface SessionPlacement {
+	group: RemoteSessionGroup | null;
+	worktree: RemoteSessionWorktree | null;
+}
+
 export function summarizeSession(
 	session: ClaudeSession & { messages?: SessionMessage[] },
 	pendingPermissions: number,
+	placement: SessionPlacement = { group: null, worktree: null },
 ): RemoteSessionSummary {
 	const messages = Array.isArray(session.messages) ? session.messages : [];
 	const lastTs = messages.length > 0 ? messages[messages.length - 1].ts : undefined;
@@ -222,6 +230,8 @@ export function summarizeSession(
 		updatedAt: Math.max(lastTs ?? 0, session.finishedAt ?? 0, session.createdAt),
 		pendingPermissions,
 		isScheduled: !!session.scheduleId,
+		group: placement.group,
+		worktree: placement.worktree,
 	};
 }
 

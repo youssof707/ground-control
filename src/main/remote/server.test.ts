@@ -14,7 +14,7 @@ let world: FakeWorld;
 let app: FastifyInstance;
 
 function call(
-	method: "GET" | "POST" | "PUT" | "DELETE",
+	method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
 	url: string,
 	body?: unknown,
 	headers: Record<string, string> = auth,
@@ -164,6 +164,96 @@ describe("sessions", () => {
 		expect((await call("POST", "/v1/sessions/s2/messages", { text: "hi" })).statusCode).toBe(409);
 		expect((await call("POST", "/v1/sessions/nope/messages", { text: "hi" })).statusCode).toBe(404);
 		expect((await call("POST", "/v1/sessions/s1/messages", { text: "" })).statusCode).toBe(400);
+	});
+
+	it("sends images before the text, and images alone", async () => {
+		world.sessions.set("s1", makeSession());
+		world.live.set("s1", makeSession({ status: "idle" }));
+		const image = { mediaType: "image/jpeg", data: "aGVsbG8=" };
+		const both = await call("POST", "/v1/sessions/s1/messages", { text: " look ", images: [image] });
+		expect(both.statusCode).toBe(204);
+		expect(world.manager.pushUserMessage).toHaveBeenLastCalledWith(
+			"s1",
+			[
+				{ type: "image", source: { type: "base64", media_type: "image/jpeg", data: "aGVsbG8=" } },
+				{ type: "text", text: "look" },
+			],
+			{ broadcast: true },
+		);
+		expect((await call("POST", "/v1/sessions/s1/messages", { images: [image] })).statusCode).toBe(204);
+		expect(world.manager.pushUserMessage).toHaveBeenLastCalledWith(
+			"s1",
+			[{ type: "image", source: { type: "base64", media_type: "image/jpeg", data: "aGVsbG8=" } }],
+			{ broadcast: true },
+		);
+		const badType = { mediaType: "image/tiff", data: "aGVsbG8=" };
+		expect((await call("POST", "/v1/sessions/s1/messages", { images: [badType] })).statusCode).toBe(400);
+		expect((await call("POST", "/v1/sessions/s1/messages", { text: " ", images: [] })).statusCode).toBe(400);
+	});
+
+	it("accepts image messages larger than the default body limit", async () => {
+		world.sessions.set("s1", makeSession());
+		world.live.set("s1", makeSession({ status: "idle" }));
+		const data = "A".repeat(2 * 1024 * 1024);
+		const res = await call("POST", "/v1/sessions/s1/messages", { images: [{ mediaType: "image/png", data }] });
+		expect(res.statusCode).toBe(204);
+	});
+
+	it("renames a session", async () => {
+		world.sessions.set("s1", makeSession());
+		const res = await call("PATCH", "/v1/sessions/s1", { title: "  New name " });
+		expect(res.statusCode).toBe(204);
+		expect(world.renameSession).toHaveBeenCalledWith("s1", "New name");
+		expect((await call("PATCH", "/v1/sessions/s1", { title: "   " })).statusCode).toBe(400);
+		const long = await call("PATCH", "/v1/sessions/s1", { title: `${"a".repeat(199)} ${"b".repeat(50)}` });
+		expect(long.statusCode).toBe(204);
+		expect(world.renameSession).toHaveBeenLastCalledWith("s1", "a".repeat(199));
+		expect((await call("PATCH", "/v1/sessions/nope", { title: "x" })).statusCode).toBe(404);
+	});
+
+	it("deletes a session but never a sidequest", async () => {
+		world.sessions.set("s1", makeSession());
+		world.sessions.set("sq", makeSession({ id: "sq", sidequestParentId: "s1" }));
+		expect((await call("DELETE", "/v1/sessions/s1")).statusCode).toBe(204);
+		expect(world.deleteSession).toHaveBeenCalledWith("s1");
+		expect((await call("DELETE", "/v1/sessions/sq")).statusCode).toBe(404);
+		expect((await call("DELETE", "/v1/sessions/nope")).statusCode).toBe(404);
+		expect(world.deleteSession).toHaveBeenCalledTimes(1);
+	});
+
+	it("reports a session's group and worktree", async () => {
+		world.groups.set("g1", { id: "g1", name: "Infra", color: "blue", createdAt: 7, collapsed: false });
+		world.worktrees.set("w1", {
+			id: "w1",
+			displayName: "spike",
+			color: "red",
+			baseDir: "/Users/me/proj",
+			worktreePath: "/tmp/w1",
+			branch: "spike",
+			createdAt: 1,
+			sessionIds: ["b"],
+		});
+		world.sessions.set("a", makeSession({ id: "a", groupId: "g1" }));
+		world.sessions.set("b", makeSession({ id: "b", worktreeId: "w1" }));
+		world.sessions.set("c", makeSession({ id: "c", groupId: "gone" }));
+		const { sessions } = (await call("GET", "/v1/sessions")).json();
+		const byId = Object.fromEntries(sessions.map((s: { id: string }) => [s.id, s]));
+		expect(byId.a.group).toEqual({ id: "g1", name: "Infra", color: "blue", createdAt: 7 });
+		expect(byId.a.worktree).toBeNull();
+		expect(byId.b.worktree).toEqual({ id: "w1", name: "spike", baseDir: "/Users/me/proj", color: "red" });
+		expect(byId.c.group).toBeNull();
+	});
+
+	it("takes a live session's group from the store", async () => {
+		world.groups.set("g1", { id: "g1", name: "Infra", color: "blue", createdAt: 7, collapsed: false });
+		world.sessions.set("a", makeSession({ id: "a", groupId: "g1" }));
+		world.live.set("a", makeSession({ id: "a", groupId: undefined }));
+		world.sessions.set("b", makeSession({ id: "b" }));
+		world.live.set("b", makeSession({ id: "b", groupId: "g1" }));
+		const { sessions } = (await call("GET", "/v1/sessions")).json();
+		const byId = Object.fromEntries(sessions.map((s: { id: string }) => [s.id, s]));
+		expect(byId.a.group?.id).toBe("g1");
+		expect(byId.b.group).toBeNull();
 	});
 
 	it("resumes a closed session only once for concurrent sends", async () => {

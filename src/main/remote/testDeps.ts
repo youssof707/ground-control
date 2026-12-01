@@ -6,6 +6,8 @@ import type {
 	SessionMessage,
 } from "../../shared/schemas/claude_session";
 import type { Schedule } from "../../shared/schemas/schedules";
+import type { SessionGroup } from "../../shared/schemas/session_groups";
+import type { Worktree } from "../../shared/schemas/worktrees";
 import type { BroadcastTap, RemoteDeps } from "./types";
 
 export function makeSession(overrides: Partial<ClaudeSessionFull> = {}): ClaudeSessionFull {
@@ -52,6 +54,8 @@ export interface FakeWorld {
 	live: Map<string, ClaudeSession>;
 	pending: PermissionRequest[];
 	schedules: Schedule[];
+	groups: Map<string, SessionGroup>;
+	worktrees: Map<string, Worktree>;
 	taps: Set<BroadcastTap>;
 	emit(channel: string, payload: unknown): void;
 	manager: {
@@ -73,6 +77,8 @@ export interface FakeWorld {
 	setScheduleAlwaysShow: ReturnType<typeof vi.fn>;
 	directoryExists: ReturnType<typeof vi.fn>;
 	holdQueuedMessages: ReturnType<typeof vi.fn>;
+	renameSession: ReturnType<typeof vi.fn>;
+	deleteSession: ReturnType<typeof vi.fn>;
 }
 
 export function makeWorld(): FakeWorld {
@@ -80,6 +86,8 @@ export function makeWorld(): FakeWorld {
 	const live = new Map<string, ClaudeSession>();
 	const pending: PermissionRequest[] = [];
 	const schedules: Schedule[] = [];
+	const groups = new Map<string, SessionGroup>();
+	const worktrees = new Map<string, Worktree>();
 	const taps = new Set<BroadcastTap>();
 	const emit = (channel: string, payload: unknown) => {
 		for (const tap of [...taps]) tap(channel, payload);
@@ -119,11 +127,17 @@ export function makeWorld(): FakeWorld {
 	const setScheduleAlwaysShow = vi.fn(async () => undefined);
 	const directoryExists = vi.fn(async () => true);
 	const holdQueuedMessages = vi.fn();
+	const renameSession = vi.fn(async () => undefined);
+	const deleteSession = vi.fn(async () => undefined);
 	const deps: RemoteDeps = {
 		manager: manager as unknown as RemoteDeps["manager"],
 		broker: broker as unknown as RemoteDeps["broker"],
 		listSessions: () => [...sessions.values()],
 		getStoredSession: (id) => sessions.get(id) ?? null,
+		getGroup: (id) => groups.get(id),
+		getWorktree: (id) => worktrees.get(id),
+		renameSession,
+		deleteSession,
 		lastUsedWorkspace: () => "/Users/me/proj",
 		defaultModel: () => undefined,
 		directoryExists,
@@ -159,6 +173,8 @@ export function makeWorld(): FakeWorld {
 		live,
 		pending,
 		schedules,
+		groups,
+		worktrees,
 		taps,
 		emit,
 		manager,
@@ -173,5 +189,7 @@ export function makeWorld(): FakeWorld {
 		setScheduleAlwaysShow,
 		directoryExists,
 		holdQueuedMessages,
+		renameSession,
+		deleteSession,
 	};
 }

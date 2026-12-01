@@ -44,6 +44,11 @@ enum GSymbol {
     static let globe = "globe"
     static let checklist = "checklist"
     static let person = "person.2"
+    static let photo = "photo"
+    static let photos = "photo.on.rectangle"
+    static let paperclip = "paperclip"
+    static let branch = "arrow.triangle.branch"
+    static let group = "square.stack.3d.up"
 }
 
 struct GIcon: View {
