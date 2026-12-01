@@ -7,6 +7,7 @@ struct SchedulesScreen: View {
     @State private var actionError: String?
     @State private var pendingDelete: RemoteScheduleSummary?
     @State private var editing: RemoteScheduleSummary?
+    @AppStorage("schedules.collapsedGroups") private var collapsedRaw = ""
     @Environment(ShellModel.self) private var shell
 
     private enum Phase: Hashable { case loading, failed, empty, list }
@@ -66,6 +67,19 @@ struct SchedulesScreen: View {
         Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } })
     }
 
+    private var collapsed: Set<String> {
+        Set(collapsedRaw.split(separator: "\n").map(String.init))
+    }
+
+    private func toggleGroup(_ id: String) {
+        var next = collapsed
+        if next.contains(id) { next.remove(id) } else { next.insert(id) }
+        GHaptics.light()
+        withAnimation(Theme.Motion.spring) {
+            collapsedRaw = next.sorted().joined(separator: "\n")
+        }
+    }
+
     @ViewBuilder
     private var content: some View {
         switch phase {
@@ -90,22 +104,43 @@ struct SchedulesScreen: View {
             }
             .transition(.opacity)
         case .list:
-            GRefreshableScroll(action: { await store.load() }) {
-                LazyVStack(spacing: Theme.Space.s2) {
-                    if let error = store.error ?? actionError {
-                        GInlineError(error)
-                    }
-                    ForEach(store.schedules) { schedule in
-                        row(schedule)
+            list
+                .transition(.opacity)
+        }
+    }
+
+    private var list: some View {
+        let sections = ScheduleSection.build(store.schedules)
+        let collapsed = collapsed
+        let order = sections.flatMap { section in
+            ["s:" + section.id] + (collapsed.contains(section.id) ? [] : section.schedules.map { "r:" + $0.id })
+        }
+        return GRefreshableScroll(action: { await store.load() }) {
+            LazyVStack(alignment: .leading, spacing: Theme.Space.s2) {
+                if let error = store.error ?? actionError {
+                    GInlineError(error)
+                }
+                ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
+                    if let group = section.group {
+                        let folded = collapsed.contains(section.id)
+                        ScheduleGroupHeader(group: group, count: section.schedules.count, collapsed: folded) {
+                            toggleGroup(section.id)
+                        }
+                        .padding(.top, index > 0 ? Theme.Space.s3 : 0)
+                        .transition(.opacity)
+                        if !folded {
+                            ForEach(section.schedules) { row($0) }
+                        }
+                    } else {
+                        ForEach(section.schedules) { row($0) }
                     }
                 }
-                .padding(.horizontal, Theme.Space.s3)
-                .padding(.top, Theme.Space.s3)
-                .padding(.bottom, Theme.Space.s6)
-                .animation(Theme.Motion.list, value: store.schedules.map(\.id))
-                .animation(Theme.Motion.spring, value: store.error ?? actionError)
             }
-            .transition(.opacity)
+            .padding(.horizontal, Theme.Space.s3)
+            .padding(.top, Theme.Space.s3)
+            .padding(.bottom, Theme.Space.s6)
+            .animation(Theme.Motion.list, value: order)
+            .animation(Theme.Motion.spring, value: store.error ?? actionError)
         }
     }
 
@@ -176,6 +211,66 @@ struct SchedulesScreen: View {
     private func pendingCount(_ schedule: RemoteScheduleSummary) -> Int {
         guard let sessionId = schedule.sessionId else { return 0 }
         return permissions.requests(for: sessionId).count
+    }
+}
+
+struct ScheduleSection: Identifiable {
+    let id: String
+    let group: RemoteSessionGroup?
+    let schedules: [RemoteScheduleSummary]
+
+    static func build(_ schedules: [RemoteScheduleSummary]) -> [ScheduleSection] {
+        var order: [String] = []
+        var groups: [String: RemoteSessionGroup] = [:]
+        var members: [String: [RemoteScheduleSummary]] = [:]
+        for schedule in schedules {
+            let id = schedule.group.map { "group:" + $0.id } ?? "ungrouped"
+            if members[id] == nil {
+                order.append(id)
+                groups[id] = schedule.group
+            }
+            members[id, default: []].append(schedule)
+        }
+        let built = order.map { ScheduleSection(id: $0, group: groups[$0], schedules: members[$0] ?? []) }
+        return built.filter { $0.group == nil } + built.filter { $0.group != nil }
+    }
+}
+
+struct ScheduleGroupHeader: View {
+    let group: RemoteSessionGroup
+    let count: Int
+    let collapsed: Bool
+    let onToggle: () -> Void
+
+    var body: some View {
+        let tint = group.color.label
+        Button(action: onToggle) {
+            HStack(spacing: 7) {
+                GIcon(GSymbol.chevronRight, size: 9)
+                    .foregroundStyle(Theme.Color.textFaint)
+                    .rotationEffect(.degrees(collapsed ? 0 : 90))
+                    .frame(width: 12)
+                GIcon(GSymbol.group, size: 10.5, weight: .medium)
+                    .foregroundStyle(tint)
+                Text(group.name)
+                    .font(Theme.Font.make(.sm, .semibold))
+                    .foregroundStyle(tint)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Text("\(count)")
+                    .font(Theme.Font.mono(11))
+                    .foregroundStyle(Theme.Color.textFaint)
+                    .contentTransition(.numericText(value: Double(count)))
+                Spacer(minLength: Theme.Space.s2)
+            }
+            .padding(.horizontal, Theme.Space.s1)
+            .frame(minHeight: 32)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(GPressStyle(pressedOpacity: 0.6))
+        .accessibilityLabel("\(group.name), \(count == 1 ? "1 scheduled job" : "\(count) scheduled jobs")")
+        .accessibilityValue(collapsed ? "Collapsed" : "Expanded")
+        .animation(Theme.Motion.spring, value: collapsed)
     }
 }
 

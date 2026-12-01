@@ -20,7 +20,7 @@ import { useWorktreesStore } from "../stores/useWorktreesStore";
 import { useSessionGroupsStore } from "../stores/useSessionGroupsStore";
 import { useShortcutsStore } from "../stores/useShortcutsStore";
 import { useSchedulesStore } from "../stores/useSchedulesStore";
-import type { Schedule } from "@shared/schemas/schedules";
+import type { Schedule, ScheduleGroup } from "@shared/schemas/schedules";
 import { useSkillsStore } from "../stores/useSkillsStore";
 import { useSidequestsStore } from "../stores/useSidequestsStore";
 import { useQueuedMessagesStore } from "../stores/useQueuedMessagesStore";
@@ -179,9 +179,13 @@ export function useSessionsBootstrap() {
 
 		async function refetchSchedules(): Promise<void> {
 			const my = ++seq.schedules;
-			const list = await window.claude.listSchedules();
+			const [list, groups] = await Promise.all([
+				window.claude.listSchedules(),
+				window.claude.listScheduleGroups(),
+			]);
 			if (my !== seq.schedules) return;
 			useSchedulesStore.getState().hydrate(list);
+			useSchedulesStore.getState().hydrateGroups(groups);
 		}
 
 		async function refetchSkills(): Promise<void> {
@@ -221,6 +225,9 @@ export function useSessionsBootstrap() {
 		const offs = [
 			window.claude.on("schedules:changed", (p) => {
 				useSchedulesStore.getState().hydrate(p as Schedule[]);
+			}),
+			window.claude.on("scheduleGroups:changed", (p) => {
+				useSchedulesStore.getState().hydrateGroups(p as ScheduleGroup[]);
 			}),
 			window.claude.on("session:started", (p) => {
 				upsertSession(p as ClaudeSession);

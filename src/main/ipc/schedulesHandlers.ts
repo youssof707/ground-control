@@ -2,16 +2,25 @@ import { ipcMain } from "electron";
 import * as schedulesStore from "../core/store/schedules";
 import type {
 	CreateScheduleInput,
+	PlaceSchedulesInput,
 	UpdateScheduleInput,
 } from "../../shared/schemas/schedules";
+import type {
+	CreateSessionGroupInput,
+	UpdateSessionGroupInput,
+} from "../../shared/schemas/session_groups";
 import type { ScheduleRunner } from "../sessions/ScheduleRunner";
 import { clearStatus } from "../sessions/scheduleStatus";
 import {
 	createSchedule,
+	createScheduleGroup,
+	placeSchedules,
 	pushSchedules as push,
 	removeSchedule,
 	setScheduleEnabled,
+	setScheduleGroupCollapsed,
 	updateSchedule,
+	updateScheduleGroup,
 } from "../sessions/scheduleMutations";
 
 export function registerSchedulesHandlers(runner: ScheduleRunner): void {
@@ -58,5 +67,27 @@ export function registerSchedulesHandlers(runner: ScheduleRunner): void {
 
 	ipcMain.handle("schedules:remove", (_e, id: string) =>
 		removeSchedule(runner, id),
+	);
+
+	ipcMain.handle("schedules:place", (_e, input: PlaceSchedulesInput) =>
+		placeSchedules(input),
+	);
+
+	ipcMain.handle("scheduleGroups:list", () => schedulesStore.listGroups());
+
+	ipcMain.handle(
+		"scheduleGroups:create",
+		(_e, input: CreateSessionGroupInput) => createScheduleGroup(input),
+	);
+
+	ipcMain.handle(
+		"scheduleGroups:update",
+		(_e, input: UpdateSessionGroupInput) => updateScheduleGroup(input),
+	);
+
+	ipcMain.handle(
+		"scheduleGroups:setCollapsed",
+		(_e, { groupId, collapsed }: { groupId: string; collapsed: boolean }) =>
+			setScheduleGroupCollapsed(groupId, collapsed),
 	);
 }

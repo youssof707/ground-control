@@ -13,6 +13,11 @@ import {
 } from "./ScheduleForm";
 import { SchedulesPanel } from "./SchedulesPanel";
 import { ModelPickerModal } from "./ModelPickerModal";
+import { GroupPickerModal, type NewGroupInput } from "./GroupPickerModal";
+import { GroupEditModal } from "./GroupEditModal";
+import { placeSchedule } from "../lib/schedulePlacement";
+import { sortScheduleGroups } from "@shared/scheduleGroups";
+import type { WorktreeColor } from "@shared/schemas/worktrees";
 
 const NOW_TICK_MS = 30_000;
 
@@ -67,8 +72,14 @@ function SchedulerDialog({
 	);
 	const [busy, setBusy] = useState(false);
 	const [modelPickerOpen, setModelPickerOpen] = useState(false);
-	const modelPickerOpenRef = useRef(false);
-	modelPickerOpenRef.current = modelPickerOpen;
+	const [groupingId, setGroupingId] = useState<string | null>(null);
+	const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
+	const groups = useSchedulesStore((s) => s.groups);
+	const byId = useSchedulesStore((s) => s.byId);
+	const overlayOpen =
+		modelPickerOpen || groupingId !== null || editingGroupId !== null;
+	const overlayOpenRef = useRef(false);
+	overlayOpenRef.current = overlayOpen;
 	const [error, setError] = useState<string | null>(null);
 	const now = useNowTick(NOW_TICK_MS);
 	const navigate = useNavigate();
@@ -94,6 +105,23 @@ function SchedulerDialog({
 	const openSession = (sessionId: string) => {
 		navigate(`/sessions/${sessionId}`);
 		onClose();
+	};
+
+	const joinGroup = async (groupId: string) => {
+		if (!groupingId) return;
+		await placeSchedule(groupingId, groupId);
+	};
+	const createGroup = async (input: NewGroupInput) => {
+		if (!groupingId) return;
+		const group = await window.claude.createScheduleGroup(input);
+		useSchedulesStore.getState().upsertGroup(group);
+		await placeSchedule(groupingId, group.id);
+	};
+	const saveGroup = async (name: string, color: WorktreeColor) => {
+		const group = editingGroupId ? groups[editingGroupId] : undefined;
+		if (!group) return;
+		await window.claude.updateScheduleGroup({ groupId: group.id, name, color });
+		useSchedulesStore.getState().upsertGroup({ ...group, name, color });
 	};
 
 	const validation = validateDraft(draft);
@@ -133,7 +161,7 @@ function SchedulerDialog({
 
 	useEffect(() => {
 		const handler = (e: KeyboardEvent) => {
-			if (modelPickerOpenRef.current) return;
+			if (overlayOpenRef.current) return;
 			if (e.key === "Escape") {
 				e.preventDefault();
 				e.stopPropagation();
@@ -152,7 +180,7 @@ function SchedulerDialog({
 	}, []);
 
 	const backdropProps = useBackdropDismiss(
-		busy || modelPickerOpen ? undefined : onClose,
+		busy || overlayOpen ? undefined : onClose,
 	);
 
 	const title =
@@ -213,6 +241,9 @@ function SchedulerDialog({
 								now={now}
 								onEdit={openEdit}
 								onOpenSession={openSession}
+								onAddToGroup={(schedule) => setGroupingId(schedule.id)}
+								onEditGroup={setEditingGroupId}
+								onError={setError}
 							/>
 						)}
 					</div>
@@ -267,6 +298,25 @@ function SchedulerDialog({
 					</div>
 				</div>
 			</div>
+			<GroupPickerModal
+				key={groupingId ?? "closed"}
+				open={groupingId !== null}
+				groups={sortScheduleGroups(Object.values(groups))}
+				countLabel={(groupId) => {
+					const count = Object.values(byId).filter(
+						(s) => s.groupId === groupId,
+					).length;
+					return `${count} job${count === 1 ? "" : "s"}`;
+				}}
+				onJoin={joinGroup}
+				onCreate={createGroup}
+				onClose={() => setGroupingId(null)}
+			/>
+			<GroupEditModal
+				group={editingGroupId ? groups[editingGroupId] : undefined}
+				onSave={saveGroup}
+				onClose={() => setEditingGroupId(null)}
+			/>
 			<ModelPickerModal
 				open={modelPickerOpen}
 				effectiveModel={draft.model}

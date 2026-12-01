@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { BabysitConfigSchema } from "./app_settings";
+import { SessionGroupSchema } from "./session_groups";
 
 export const MIN_SCHEDULE_INTERVAL_MS = 60_000;
 export const MINUTES_PER_DAY = 1440;
@@ -91,11 +92,17 @@ export const ScheduleSchema = z.object({
 	lastSkipReason: ScheduleSkipReasonSchema.optional().catch(undefined),
 	lastError: z.string().optional(),
 	status: ScheduleStatusSchema.optional().catch(undefined),
+	groupId: z.string().optional().catch(undefined),
+	order: z.number().optional().catch(undefined),
 });
 export type Schedule = z.infer<typeof ScheduleSchema>;
 
+export const ScheduleGroupSchema = SessionGroupSchema;
+export type ScheduleGroup = z.infer<typeof ScheduleGroupSchema>;
+
 export const SchedulesFileSchema = z.object({
 	items: z.record(z.string(), ScheduleSchema),
+	groups: z.record(z.string(), ScheduleGroupSchema).default({}),
 });
 export type SchedulesFile = z.infer<typeof SchedulesFileSchema>;
 
@@ -117,4 +124,12 @@ export const UpdateScheduleInputSchema = CreateScheduleInputSchema.extend({
 });
 export type UpdateScheduleInput = z.infer<typeof UpdateScheduleInputSchema>;
 
-export type SchedulePatch = Partial<Omit<Schedule, "id" | "createdAt">>;
+export type SchedulePatch = Partial<
+	Omit<Schedule, "id" | "createdAt" | "groupId" | "order">
+>;
+
+export const PlaceSchedulesInputSchema = z.object({
+	groupId: z.string().nullable(),
+	ids: z.array(z.string()).min(1),
+});
+export type PlaceSchedulesInput = z.infer<typeof PlaceSchedulesInputSchema>;

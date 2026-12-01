@@ -124,9 +124,14 @@ All JSON. Types and zod schemas live in `src/shared/remote.ts`. Errors are
     plans, "Stopped by user." for questions and "Denied by user" for tools.
 - `ScheduleSummary = {id, name, enabled, timingLabel, nextRunAt, lastStatus, lastRunAt,
   running, title, prompt, cwd, folderName, model, kind, babysit, alwaysShowStatus,
-  chimeOnYellow, chimeOnRed, sessionId, lastSkipReason, lastError}`. `timingLabel` uses
+  chimeOnYellow, chimeOnRed, sessionId, lastSkipReason, lastError, group}`. `timingLabel` uses
   `formatScheduleKind` from `src/shared/scheduleFormat.ts` (shared with the renderer).
-  `sessionId` is the schedule's one session (its latest run).
+  `sessionId` is the schedule's one session (its latest run). `group` is
+  `{id, name, color, createdAt}` or null. `/v1/schedules` returns jobs in the desktop
+  modal's order (`scheduleSections` in `src/shared/scheduleGroups.ts`): ungrouped first,
+  then each group newest first, each in its dragged order. The iPhone app keeps that
+  order and draws a collapsible header per group (collapse state is local to the phone).
+  Grouping and reordering are desktop-only.
 - `ScheduleInput = {title?, prompt, cwd, model?, kind, babysit?, alwaysShowStatus?,
   chimeOnYellow?, chimeOnRed?}`. `kind` and `babysit` use the same shapes as the stored
   schedule. Create and update go through `scheduleMutations.ts`, like the desktop form. A

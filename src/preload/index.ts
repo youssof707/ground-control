@@ -21,6 +21,7 @@ import type {
 } from "../shared/schemas/shortcuts";
 import type {
 	CreateScheduleInput,
+	PlaceSchedulesInput,
 	UpdateScheduleInput,
 } from "../shared/schemas/schedules";
 import { SCM_PORT_MESSAGE } from "../shared/schemas/source_control";
@@ -182,6 +183,15 @@ const claude = {
 	clearScheduleStatus: (id: string) =>
 		ipcRenderer.invoke("schedules:clearStatus", id),
 	runScheduleNow: (id: string) => ipcRenderer.invoke("schedules:runNow", id),
+	placeSchedules: (input: PlaceSchedulesInput) =>
+		ipcRenderer.invoke("schedules:place", input),
+	listScheduleGroups: () => ipcRenderer.invoke("scheduleGroups:list"),
+	createScheduleGroup: (input: CreateSessionGroupInput) =>
+		ipcRenderer.invoke("scheduleGroups:create", input),
+	updateScheduleGroup: (input: UpdateSessionGroupInput) =>
+		ipcRenderer.invoke("scheduleGroups:update", input),
+	setScheduleGroupCollapsed: (groupId: string, collapsed: boolean) =>
+		ipcRenderer.invoke("scheduleGroups:setCollapsed", { groupId, collapsed }),
 	listSkills: () => ipcRenderer.invoke("skills:list"),
 	openSkillsFolder: () => ipcRenderer.invoke("skills:openFolder"),
 	getAppInfo: () => ipcRenderer.invoke("appInfo:get"),

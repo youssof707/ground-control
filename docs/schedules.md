@@ -64,6 +64,26 @@ parked on a permission prompt), Run now becomes Stop, which interrupts the run
 (`SessionManager.stopScheduledRun`) and, unless Claude already reported, settles it as
 yellow `stopped`.
 
+## Groups
+
+The Scheduled Jobs modal lists ungrouped jobs first, then one section per group, newest
+group first, matching session groups in the sidebar. A group is `{id, name, color,
+createdAt, collapsed}` (the session group shape), stored under `groups` in
+`schedules.json`, and a job joins one through `schedule.groupId`. A card's ⋯ menu has
+Add to group (opens a picker of existing groups plus a name + color form for a new one,
+shared with sessions via `GroupPickerModal`) or, for a grouped job, Remove from group.
+Each group header collapses on click (persisted as `collapsed`) and has a right-click Edit…
+to rename or recolor it. A group is deleted as soon as it has no jobs.
+
+Every card has a drag handle on its left. Dragging reorders within a section, drops into
+another group (drop on a collapsed header to append), or, while dragging, onto a "Drop
+here to remove from group" zone when no ungrouped jobs exist. A drop sends
+`schedules:place` with the target group and its full ordered id list, which rewrites
+`groupId` and `order` for those jobs (`place` in `src/main/core/store/schedules.ts`).
+Jobs never dragged have no `order` and sort after ordered ones by next run. Group
+changes broadcast `scheduleGroups:changed` alongside `schedules:changed`. Claude's
+schedule tools don't see groups.
+
 ## Claude tools
 
 Every session, scheduled runs included, gets an in-process MCP server named `ground-control`

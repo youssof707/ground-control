@@ -142,6 +142,7 @@ export function makeWorld(): FakeWorld {
 		defaultModel: () => undefined,
 		directoryExists,
 		listSchedules: () => [...schedules],
+		listScheduleGroups: () => [],
 		getSchedule: (id) => schedules.find((s) => s.id === id),
 		runSchedule,
 		setScheduleEnabled,

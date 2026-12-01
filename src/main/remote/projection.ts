@@ -10,7 +10,7 @@ import type {
 	PermissionRequest,
 	SessionMessage,
 } from "../../shared/schemas/claude_session";
-import type { Schedule } from "../../shared/schemas/schedules";
+import type { Schedule, ScheduleGroup } from "../../shared/schemas/schedules";
 import { formatScheduleKind } from "../../shared/scheduleFormat";
 import type {
 	RemotePermissionKind,
@@ -267,6 +267,7 @@ export function summarizeSchedule(
 	schedule: Schedule,
 	running: boolean,
 	now = Date.now(),
+	group: ScheduleGroup | null = null,
 ): RemoteScheduleSummary {
 	return {
 		id: schedule.id,
@@ -296,5 +297,8 @@ export function summarizeSchedule(
 		sessionId: schedule.lastSessionId ?? null,
 		lastSkipReason: schedule.lastSkipReason ?? null,
 		lastError: schedule.lastError ?? null,
+		group: group
+			? { id: group.id, name: group.name, color: group.color, createdAt: group.createdAt }
+			: null,
 	};
 }

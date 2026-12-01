@@ -33,6 +33,7 @@ export function buildRemoteDeps(runtime: SessionsRuntime): RemoteDeps {
 		defaultModel: () => appSettings.get().defaultModel,
 		directoryExists,
 		listSchedules: () => schedulesStore.list(),
+		listScheduleGroups: () => schedulesStore.listGroups(),
 		getSchedule: (id) => schedulesStore.get(id),
 		runSchedule: (id) => runtime.runner.runNow(id),
 		setScheduleEnabled: (id, enabled) =>
