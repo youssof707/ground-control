@@ -121,27 +121,31 @@ struct SessionsScreen: View {
             ["s:" + section.id] + (collapsed.contains(section.id) ? [] : section.sessions.map { "r:" + $0.id })
         }
         return GRefreshableScroll(action: refresh) {
-            LazyVStack(alignment: .leading, spacing: Theme.Space.s2) {
+            LazyVStack(alignment: .leading, spacing: 0) {
                 if let error = store.error ?? actionError {
                     GInlineError(error)
-                        .padding(.bottom, Theme.Space.s1)
+                        .padding(.horizontal, Theme.Space.s4)
+                        .padding(.bottom, Theme.Space.s3)
                 }
                 if !waiting.isEmpty {
                     sectionLabel("Needs you", count: waiting.count, tone: .warn)
                         .transition(.opacity)
-                    ForEach(waiting) { row($0, showsFolder: true) }
+                    ForEach(waiting) { row($0, showsFolder: true, divider: $0.id != waiting.last?.id) }
                 }
                 ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
                     let folded = collapsed.contains(section.id)
                     SessionSectionHeader(section: section, collapsed: folded) { toggleSection(section.id) }
-                        .padding(.top, index > 0 || !waiting.isEmpty ? Theme.Space.s3 : 0)
+                        .padding(.horizontal, Theme.Space.s3)
+                        .padding(.bottom, folded ? 0 : Theme.Space.s1)
+                        .padding(.top, index > 0 || !waiting.isEmpty ? Theme.Space.s5 : 0)
                         .transition(.opacity)
                     if !folded {
-                        ForEach(section.sessions) { row($0, showsFolder: section.kind != .folder) }
+                        ForEach(section.sessions) {
+                            row($0, showsFolder: section.kind != .folder, divider: $0.id != section.sessions.last?.id)
+                        }
                     }
                 }
             }
-            .padding(.horizontal, Theme.Space.s3)
             .padding(.top, Theme.Space.s3)
             .padding(.bottom, Theme.Space.s6)
             .animation(Theme.Motion.list, value: order)
@@ -149,7 +153,7 @@ struct SessionsScreen: View {
         }
     }
 
-    private func row(_ session: RemoteSessionSummary, showsFolder: Bool) -> some View {
+    private func row(_ session: RemoteSessionSummary, showsFolder: Bool, divider: Bool) -> some View {
         Button {
             shell.push(.session(session.id))
         } label: {
@@ -157,11 +161,12 @@ struct SessionsScreen: View {
                 session: session,
                 pendingCount: pendingCount(session),
                 pendingToolName: permissions.requests(for: session.id).first?.toolName,
-                showsFolder: showsFolder
+                showsFolder: showsFolder,
+                divider: divider
             )
         }
-        .buttonStyle(GRowPressStyle())
-        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: Theme.Radius.card))
+        .buttonStyle(GRowPressStyle(radius: 0, scales: false))
+        .contentShape(.contextMenuPreview, Rectangle())
         .contextMenu {
             Button {
                 shell.push(.session(session.id))
@@ -187,7 +192,7 @@ struct SessionsScreen: View {
                 Label("Delete", systemImage: GSymbol.trash)
             }
         }
-        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+        .transition(.opacity)
     }
 
     private func interrupt(_ session: RemoteSessionSummary) {
@@ -223,8 +228,8 @@ struct SessionsScreen: View {
                 GCountBadge(count: count, tone: tone)
             }
         }
-        .padding(.horizontal, Theme.Space.s1)
-        .padding(.bottom, 2)
+        .padding(.horizontal, Theme.Space.s4)
+        .padding(.bottom, Theme.Space.s2)
     }
 
     private func refresh() async {
@@ -239,9 +244,15 @@ struct SessionRow: View {
     var pendingCount: Int
     var pendingToolName: String?
     var showsFolder = true
+    var divider = false
 
     var body: some View {
         let needsYou = pendingCount > 0
+        content(needsYou: needsYou)
+            .gFlushRow(accent: needsYou ? Theme.Color.warn : nil, tinted: needsYou, divider: divider)
+    }
+
+    private func content(needsYou: Bool) -> some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack(alignment: .top, spacing: Theme.Space.s3) {
                 Text(session.displayTitle)
@@ -289,14 +300,5 @@ struct SessionRow: View {
         }
         .animation(Theme.Motion.spring, value: pendingCount)
         .animation(Theme.Motion.spring, value: session.status)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 13)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.Color.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.Radius.card)
-                .strokeBorder(needsYou ? Theme.Color.warnBorder : Theme.Color.border, lineWidth: Theme.Layout.hairline)
-        )
-        .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.card))
     }
 }
