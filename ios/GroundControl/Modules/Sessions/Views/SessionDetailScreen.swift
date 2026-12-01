@@ -70,7 +70,7 @@ struct SessionConversation<Header: View>: View {
     @State private var height: CGFloat = 700
     @State private var seenRequests: Set<String> = []
     @State private var primed = false
-    @FocusState private var focused: Bool
+    @State private var focused = false
     @Environment(ShellModel.self) private var shell
 
     private static var bottomSlack: CGFloat { 80 }
@@ -360,7 +360,7 @@ private struct ThreadEdge: Equatable {
 struct SessionComposer: View {
     @Binding var text: String
     @Binding var images: [PendingImage]
-    var focused: FocusState<Bool>.Binding
+    @Binding var focused: Bool
     let placeholder: String
     var error: Binding<String?>
     let onSend: () async throws -> Void
@@ -385,19 +385,9 @@ struct SessionComposer: View {
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
             ZStack(alignment: .bottom) {
-                TextField(
-                    "",
-                    text: $text,
-                    prompt: Text(placeholder).foregroundStyle(Theme.Color.textFaint),
-                    axis: .vertical
-                )
-                .textFieldStyle(.plain)
-                .lineLimit(1...6)
-                .font(Theme.Font.input)
-                .lineSpacing(4)
-                .foregroundStyle(Theme.Color.text)
-                .tint(Theme.Color.accent)
-                .focused(focused)
+                GPasteTextView(text: $text, focused: $focused, placeholder: placeholder) { pasted in
+                    add(pasted)
+                }
                 .padding(EdgeInsets(top: 13, leading: 48, bottom: 13, trailing: 52))
                 .frame(maxWidth: .infinity, minHeight: 48, alignment: .topLeading)
                 HStack(alignment: .bottom) {
@@ -414,15 +404,12 @@ struct SessionComposer: View {
             }
         }
         .background(Theme.Color.surface, in: shape)
-        .overlay(shape.strokeBorder(focused.wrappedValue ? Theme.Color.borderStrong : Theme.Color.border, lineWidth: Theme.Layout.hairline))
+        .overlay(shape.strokeBorder(focused ? Theme.Color.borderStrong : Theme.Color.border, lineWidth: Theme.Layout.hairline))
         .contentShape(shape)
-        .onTapGesture { focused.wrappedValue = true }
-        .animation(Theme.Motion.fast, value: focused.wrappedValue)
+        .onTapGesture { focused = true }
+        .animation(Theme.Motion.fast, value: focused)
         .animation(Theme.Motion.spring, value: images.map(\.id))
         .animation(Theme.Motion.spring, value: importing)
-        .pasteDestination(for: PastedImage.self) { pasted in
-            add(pasted.map(\.data))
-        }
         .photosPicker(
             isPresented: $pickingPhotos,
             selection: $photoSelection,
