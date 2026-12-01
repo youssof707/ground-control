@@ -12,7 +12,6 @@ struct GSheet<Content: View>: View {
     let onClose: () -> Void
     let content: Content
     @State private var applied: CGFloat
-    @State private var expanded = false
     @State private var settled = false
     @State private var headerHeight: CGFloat = 0
     @State private var contentHeight: CGFloat = 0
@@ -39,17 +38,8 @@ struct GSheet<Content: View>: View {
         screenHeight <= 0 || applied <= screenHeight * Self.largeOnlyRatio
     }
 
-    private var compact: PresentationDetent { .height(applied) }
-
-    private var detents: Set<PresentationDetent> {
-        fits ? [compact, .large] : [.large]
-    }
-
-    private var selection: Binding<PresentationDetent> {
-        Binding(
-            get: { fits && !expanded ? compact : .large },
-            set: { expanded = $0 == .large }
-        )
+    private var detent: PresentationDetent {
+        fits ? .height(applied) : .large
     }
 
     var body: some View {
@@ -76,7 +66,8 @@ struct GSheet<Content: View>: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .gScreenStyle()
-        .presentationDetents(detents, selection: selection)
+        .presentationDetents([detent])
+        .presentationContentInteraction(.scrolls)
         .presentationDragIndicator(.visible)
         .presentationBackground(Theme.Color.win)
     }
