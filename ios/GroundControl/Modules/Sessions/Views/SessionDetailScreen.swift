@@ -62,7 +62,8 @@ struct SessionConversation<Header: View>: View {
     @State private var images: [PendingImage] = []
     @State private var composerError: String?
     @State private var atBottom = true
-    @State private var interacting = false
+    @State private var scrollPhase: ScrollPhase = .idle
+    @State private var settled = false
     @State private var position = ScrollPosition(edge: .bottom)
     @State private var expanded: Set<String> = []
     @State private var height: CGFloat = 700
@@ -72,6 +73,10 @@ struct SessionConversation<Header: View>: View {
     @Environment(ShellModel.self) private var shell
 
     private static var bottomSlack: CGFloat { 80 }
+
+    private static func userDriven(_ phase: ScrollPhase) -> Bool {
+        phase == .tracking || phase == .interacting || phase == .decelerating
+    }
 
     init(
         sessionId: String,
@@ -230,29 +235,38 @@ struct SessionConversation<Header: View>: View {
             .padding(.horizontal, 14)
             .padding(.top, 14)
             .padding(.bottom, 18)
-            .animation(Theme.Motion.list, value: units.map(\.id))
-            .animation(Theme.Motion.list, value: session?.isRunning == true)
+            .animation(settled ? Theme.Motion.list : nil, value: units.map(\.id))
+            .animation(settled ? Theme.Motion.list : nil, value: session?.isRunning == true)
         }
         .scrollPosition($position)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .defaultScrollAnchor(.bottom, for: .alignment)
         .defaultScrollAnchor(atBottom ? .bottom : nil, for: .sizeChanges)
         .scrollDismissesKeyboard(.interactively)
-        .onScrollPhaseChange { _, phase in
-            interacting = phase == .interacting || phase == .tracking || phase == .decelerating
+        .onScrollPhaseChange { _, phase, context in
+            scrollPhase = phase
+            if phase == .idle, settled {
+                atBottom = ThreadEdge(context.geometry).distance <= Self.bottomSlack
+            }
         }
-        .onScrollGeometryChange(for: ThreadEdge.self) { geo in
-            ThreadEdge(
-                inset: geo.contentInsets.bottom,
-                distance: geo.contentSize.height + geo.contentInsets.bottom - geo.containerSize.height - geo.contentOffset.y
-            )
-        } action: { old, new in
-            if new.inset > old.inset, old.distance <= Self.bottomSlack, !interacting {
-                atBottom = true
-                withAnimation(Theme.Motion.spring) { position.scrollTo(edge: .bottom) }
+        .onScrollGeometryChange(for: ThreadEdge.self) { ThreadEdge($0) } action: { old, new in
+            if Self.userDriven(scrollPhase) {
+                atBottom = new.distance <= Self.bottomSlack
                 return
             }
-            atBottom = new.distance <= Self.bottomSlack
+            guard atBottom, scrollPhase != .animating, new.distance > 0.5 else { return }
+            if new.inset > old.inset, settled {
+                withAnimation(Theme.Motion.spring) { position.scrollTo(edge: .bottom) }
+            } else {
+                position.scrollTo(edge: .bottom)
+            }
+        }
+        .task {
+            await Task.yield()
+            position.scrollTo(edge: .bottom)
+            try? await Task.sleep(for: .milliseconds(150))
+            if atBottom { position.scrollTo(edge: .bottom) }
+            settled = true
         }
         .overlay(alignment: .bottomTrailing) {
             if !atBottom {
@@ -353,6 +367,11 @@ extension SessionConversation where Header == EmptyView {
 private struct ThreadEdge: Equatable {
     var inset: CGFloat
     var distance: CGFloat
+
+    init(_ geo: ScrollGeometry) {
+        inset = geo.contentInsets.bottom
+        distance = geo.contentSize.height + geo.contentInsets.bottom - geo.containerSize.height - geo.contentOffset.y
+    }
 }
 
 struct SessionComposer: View {
