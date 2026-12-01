@@ -41,6 +41,16 @@ export const RemoteSessionSummarySchema = z.object({
 });
 export type RemoteSessionSummary = z.infer<typeof RemoteSessionSummarySchema>;
 
+export const RemoteDeletedSessionSchema = z.object({
+	id: z.string(),
+	sessionId: z.string(),
+	title: z.string(),
+	folderName: z.string(),
+	deletedAt: z.number(),
+	worktreeDeleted: z.boolean(),
+});
+export type RemoteDeletedSession = z.infer<typeof RemoteDeletedSessionSchema>;
+
 export const RemoteTranscriptKindSchema = z.enum([
 	"user",
 	"assistant",

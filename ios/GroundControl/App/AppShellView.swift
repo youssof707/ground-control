@@ -26,6 +26,7 @@ enum ShellRoute: Hashable {
     case session(String)
     case schedule(String)
     case settings
+    case recentlyDeleted
 }
 
 @MainActor @Observable
@@ -93,6 +94,7 @@ private struct ShellStack: View {
         case .session(let id): SessionDetailScreen(sessionId: id)
         case .schedule(let id): ScheduleDetailScreen(scheduleId: id)
         case .settings: SettingsScreen()
+        case .recentlyDeleted: RecentlyDeletedScreen()
         }
     }
 }

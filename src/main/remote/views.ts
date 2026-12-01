@@ -3,6 +3,7 @@ import type {
 	SessionMessage,
 } from "../../shared/schemas/claude_session";
 import type {
+	RemoteDeletedSession,
 	RemotePermissionRequest,
 	RemoteScheduleSummary,
 	RemoteSessionSummary,
@@ -136,4 +137,15 @@ export function listWorkspaces(deps: RemoteDeps): RemoteWorkspace[] {
 		.sort((a, b) => b.at - a.at);
 	for (const s of sessions) add(s.cwd);
 	return out;
+}
+
+export function listDeletedSessions(deps: RemoteDeps): RemoteDeletedSession[] {
+	return deps.listDeletedSessions().map((entry) => ({
+		id: entry.id,
+		sessionId: entry.sessionId,
+		title: entry.title,
+		folderName: folderNameOf(entry.cwd),
+		deletedAt: entry.deletedAt,
+		worktreeDeleted: entry.worktreeDeleted,
+	}));
 }

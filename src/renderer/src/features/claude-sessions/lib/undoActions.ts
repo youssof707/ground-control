@@ -2,6 +2,7 @@ import { useSessionsStore } from "../stores/useSessionsStore";
 import { useSessionGroupsStore } from "../stores/useSessionGroupsStore";
 import { useUndoStore, type UndoEntry } from "../stores/useUndoStore";
 import { runBackgroundTask } from "../../background-tasks/stores/useBackgroundTasksStore";
+import type { RestoreDeletedResult } from "@shared/claude-sessions/undo";
 
 /** How long the restored sidebar row stays washed in accent. */
 const FLASH_MS = 1200;
@@ -30,47 +31,18 @@ function flashRow(sessionId: string): void {
 }
 
 export function restoreEntry(entry: UndoEntry, navigate: NavigateFn): void {
-	const snapshot = entry.snapshot;
-
-	// Captured out of `run` because runBackgroundTask's onSuccess receives no
-	// value — and we need main's canonical restored record, not our snapshot
-	// copy: main normalizes `status` (a session deleted mid-turn comes back
-	// cancelled, not running) and drops a dangling group/worktree binding.
-	let restored: Awaited<
-		ReturnType<typeof window.claude.restoreSession>
-	> | null = null;
+	let restored: RestoreDeletedResult | null = null;
 
 	runBackgroundTask({
 		label: `Restoring ${entry.title}`,
 		run: async () => {
-			restored = await window.claude.restoreSession({
-				...snapshot,
-				worktreeDeleted: entry.worktreeDeleted,
-			});
+			restored = await window.claude.restoreDeletedSession(entry.id);
 		},
 		onSuccess: () => {
 			if (!restored) return;
-			const session = restored;
-
-			// Re-create the group in the local cache first, so the sidebar
-			// never renders a member row whose group header doesn't exist yet.
-			// `session:restore` broadcasts skip-self, so this window would
-			// otherwise not learn about the re-created group at all.
-			if (snapshot.prunedGroup) {
-				useSessionGroupsStore.getState().upsert(snapshot.prunedGroup);
-			}
-
-			// Lifts the renderer tombstone AND re-inserts the row, atomically.
-			// Without the untombstone the row would go straight back to inert.
+			const { session, group } = restored;
+			if (group) useSessionGroupsStore.getState().upsert(group);
 			useSessionsStore.getState().restoreSession(session);
-
-			// Deliberately NOT touching useWorktreesStore's `sessionIds`
-			// reverse index: this window's copy is already known-stale (main
-			// broadcasts worktree mutations skip-self), which is why the
-			// sidebar counts worktree occupancy from the sessions store
-			// instead. See `isLastOnWorktree` in SessionsList.
-
-			useUndoStore.getState().remove(entry.id);
 			navigate(`/sessions/${session.id}`);
 			flashRow(session.id);
 		},

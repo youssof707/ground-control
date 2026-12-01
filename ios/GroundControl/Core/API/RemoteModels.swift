@@ -78,6 +78,21 @@ struct RemoteSessionSummary: Codable, Identifiable, Hashable, Sendable {
     }
 }
 
+struct RemoteDeletedSession: Codable, Identifiable, Hashable, Sendable {
+    let id: String
+    let sessionId: String
+    let title: String
+    let folderName: String
+    let deletedAt: Double
+    let worktreeDeleted: Bool
+
+    var deletedDate: Date { Date(ms: deletedAt) }
+    var displayTitle: String {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "Untitled session" : trimmed
+    }
+}
+
 enum RemoteTranscriptKind: String, Codable, Hashable, Sendable {
     case user
     case assistant
@@ -391,6 +406,14 @@ struct RemoteSetScheduleEnabledBody: Encodable, Sendable {
 
 struct RemoteSessionsResponse: Decodable, Sendable {
     let sessions: [RemoteSessionSummary]
+}
+
+struct RemoteDeletedSessionsResponse: Decodable, Sendable {
+    let sessions: [RemoteDeletedSession]
+}
+
+struct RemoteRestoreSessionResponse: Decodable, Sendable {
+    let session: RemoteSessionSummary
 }
 
 struct RemoteTranscriptResponse: Decodable, Sendable {

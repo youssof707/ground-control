@@ -1,5 +1,4 @@
 import type { ClaudeSessionFull } from "@shared/claude-sessions/types";
-import { pushUndo } from "../stores/useUndoStore";
 import {
 	type Draft as ComposerDraft,
 	useDraftStore,
@@ -178,22 +177,10 @@ export function runHandoff(input: {
 				startDictationWhenReady(newId);
 			}
 			navigate(`/sessions/${newId}`);
-			// Send and delete are independent; neither waits on the other.
-			// `allSettled` so the undo entry still lands when the delete
-			// succeeded but the send didn't — the session really is gone, and
-			// the buffer must say so.
 			const [deleted, sent] = await Promise.allSettled([
 				deleteSessionOnMain(oldId, title),
 				sendTurn(newId, [{ type: "text", text: buildHandoffPrompt(text) }]),
 			]);
-			if (deleted.status === "fulfilled" && deleted.value) {
-				pushUndo({
-					sessionId: oldId,
-					title,
-					snapshot: deleted.value,
-					worktreeDeleted: false,
-				});
-			}
 			for (const r of [deleted, sent]) {
 				if (r.status === "rejected") throw r.reason;
 			}

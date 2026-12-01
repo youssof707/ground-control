@@ -4,6 +4,7 @@ import type { ClaudeSessionFull } from "../../shared/schemas/claude_session";
 import type { Schedule, ScheduleGroup } from "../../shared/schemas/schedules";
 import type { SessionGroup } from "../../shared/schemas/session_groups";
 import type { Worktree } from "../../shared/schemas/worktrees";
+import type { DeletedSessionEntry } from "../../shared/claude-sessions/undo";
 import type { RemoteModel, RemoteScheduleDefaults, RemoteScheduleInput } from "../../shared/remote";
 
 export type BroadcastTap = (channel: string, payload: unknown) => void;
@@ -20,6 +21,8 @@ export interface RemoteDeps {
 	getWorktree(id: string): Worktree | undefined;
 	renameSession(id: string, title: string): Promise<void>;
 	deleteSession(id: string): Promise<void>;
+	listDeletedSessions(): DeletedSessionEntry[];
+	restoreDeletedSession(entryId: string): Promise<ClaudeSessionFull>;
 	lastUsedWorkspace(): string | undefined;
 	defaultModel(): string | undefined;
 	directoryExists(path: string): Promise<boolean>;

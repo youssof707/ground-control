@@ -1,5 +1,4 @@
 import type { ClaudeSessionFull } from "@shared/claude-sessions/types";
-import { pushUndo } from "../stores/useUndoStore";
 import { useDraftStore } from "../stores/useDraftStore";
 import { useSessionsStore } from "../stores/useSessionsStore";
 import { usePermissionsStore } from "../stores/usePermissionsStore";
@@ -57,15 +56,7 @@ export function runForkAndDelete(input: {
 			useDraftStore.getState().clearDraft(oldId);
 			navigate(`/sessions/${next.id}`);
 
-			const snapshot = await deleteSessionOnMain(oldId, title);
-			if (snapshot) {
-				pushUndo({
-					sessionId: oldId,
-					title,
-					snapshot,
-					worktreeDeleted: false,
-				});
-			}
+			await deleteSessionOnMain(oldId, title);
 		},
 	});
 }

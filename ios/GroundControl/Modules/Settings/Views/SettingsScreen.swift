@@ -6,6 +6,7 @@ struct SettingsScreen: View {
     @State private var info: RemoteInfo?
     @State private var infoError: String?
     @State private var confirmUnpair = false
+    @Environment(ShellModel.self) private var shell
 
     var body: some View {
         VStack(spacing: 0) {
@@ -15,6 +16,7 @@ struct SettingsScreen: View {
                     if let current = pairing.pairing {
                         macCard(current)
                         connectionCard
+                        sessionsCard
                         pairingCard(current)
                     }
                     Text(appVersion)
@@ -100,6 +102,27 @@ struct SettingsScreen: View {
                     await loadInfo()
                 }
             }
+        }
+    }
+
+    private var sessionsCard: some View {
+        GCard(title: "Sessions") {
+            Button {
+                shell.push(.recentlyDeleted)
+            } label: {
+                HStack(spacing: Theme.Space.s3) {
+                    GIcon(GSymbol.trash, size: 13, weight: .medium)
+                        .foregroundStyle(Theme.Color.textMute)
+                    Text("Recently deleted")
+                        .font(Theme.Font.make(.base, .medium))
+                        .foregroundStyle(Theme.Color.text)
+                    Spacer(minLength: Theme.Space.s3)
+                    GIcon(GSymbol.chevronRight, size: 11, weight: .semibold)
+                        .foregroundStyle(Theme.Color.textFaint)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(GRowPressStyle(radius: Theme.Radius.button, scales: false))
         }
     }
 

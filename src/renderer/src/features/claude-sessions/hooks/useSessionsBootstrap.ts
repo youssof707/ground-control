@@ -26,6 +26,11 @@ import { useSidequestsStore } from "../stores/useSidequestsStore";
 import { useQueuedMessagesStore } from "../stores/useQueuedMessagesStore";
 import { SESSION_HOLD_QUEUE_CHANNEL } from "@shared/remote";
 import {
+	DELETED_SESSIONS_CHANGED,
+	type DeletedSessionEntry,
+} from "@shared/claude-sessions/undo";
+import { useUndoStore } from "../stores/useUndoStore";
+import {
 	useRateLimitStore,
 	type RateLimitSnapshot,
 } from "../stores/useRateLimitStore";
@@ -63,6 +68,7 @@ export function useSessionsBootstrap() {
 			shortcuts: 0,
 			schedules: 0,
 			skills: 0,
+			deleted: 0,
 		};
 
 		async function refetchSessions(): Promise<void> {
@@ -204,6 +210,13 @@ export function useSessionsBootstrap() {
 			useSkillsStore.getState().hydrate(list);
 		}
 
+		async function refetchDeleted(): Promise<void> {
+			const my = ++seq.deleted;
+			const entries = await window.claude.listDeletedSessions();
+			if (my !== seq.deleted) return;
+			useUndoStore.getState().hydrate(entries);
+		}
+
 		function refetchAll(): void {
 			void refetchSessions();
 			void refetchReadState();
@@ -217,6 +230,7 @@ export function useSessionsBootstrap() {
 			void refetchShortcuts();
 			void refetchSchedules();
 			void refetchSkills();
+			void refetchDeleted();
 		}
 
 		// CRITICAL ORDERING: register the per-event listeners FIRST so that
@@ -386,6 +400,10 @@ export function useSessionsBootstrap() {
 			window.claude.on(SESSION_HOLD_QUEUE_CHANNEL, (p) => {
 				const { sessionId } = p as { sessionId: string };
 				useQueuedMessagesStore.getState().hold(sessionId);
+			}),
+			window.claude.on(DELETED_SESSIONS_CHANGED, (p) => {
+				++seq.deleted;
+				useUndoStore.getState().hydrate(p as DeletedSessionEntry[]);
 			}),
 			// Babysit mode switched on, edited or off for a session — from
 			// the modal, or by main clearing it on delete.

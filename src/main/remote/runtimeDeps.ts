@@ -5,6 +5,7 @@ import * as schedulesStore from "../core/store/schedules";
 import * as groupsStore from "../core/store/session_groups";
 import * as worktreesStore from "../core/store/worktrees";
 import type { SessionsRuntime } from "../ipc/sessionsHandlers";
+import * as recentlyDeleted from "../sessions/recentlyDeleted";
 import { directoryExists } from "../sessions/fsUtils";
 import {
 	createSchedule,
@@ -29,6 +30,9 @@ export function buildRemoteDeps(runtime: SessionsRuntime): RemoteDeps {
 		getWorktree: (id) => worktreesStore.get(id),
 		renameSession: (id, title) => runtime.renameSession(id, title),
 		deleteSession: (id) => runtime.deleteSession(id),
+		listDeletedSessions: () => recentlyDeleted.list(),
+		restoreDeletedSession: async (entryId) =>
+			(await runtime.restoreDeleted(entryId)).session,
 		lastUsedWorkspace: () => appSettings.get().lastUsedWorkspace,
 		defaultModel: () => appSettings.get().defaultModel,
 		directoryExists,

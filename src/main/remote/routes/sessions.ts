@@ -13,7 +13,12 @@ import type {
 import { HttpError, parseBody } from "../httpError";
 import { projectTranscript } from "../projection";
 import type { RemoteDeps } from "../types";
-import { listSessionSummaries, listWorkspaces, sessionSummary } from "../views";
+import {
+	listDeletedSessions,
+	listSessionSummaries,
+	listWorkspaces,
+	sessionSummary,
+} from "../views";
 
 export const NEW_SESSION_TITLE = "New session";
 export const START_TIMEOUT_MS = 20_000;
@@ -99,6 +104,19 @@ export function registerSessionRoutes(app: FastifyInstance, deps: RemoteDeps): v
 	};
 
 	app.get("/v1/sessions", async () => ({ sessions: listSessionSummaries(deps) }));
+
+	app.get("/v1/sessions/deleted", async () => ({ sessions: listDeletedSessions(deps) }));
+
+	app.post<IdParams>("/v1/sessions/deleted/:id/restore", async (request) => {
+		const id = request.params.id;
+		if (!deps.listDeletedSessions().some((entry) => entry.id === id)) {
+			throw new HttpError(404, "That session was already restored");
+		}
+		const restored = await deps.restoreDeletedSession(id);
+		const summary = sessionSummary(deps, restored.id);
+		if (!summary) throw new HttpError(500, "Session vanished after restoring");
+		return { session: summary };
+	});
 
 	app.get<IdParams>("/v1/sessions/:id/transcript", async (request) => {
 		const { stored } = requireSession(deps, request.params.id);
