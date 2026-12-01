@@ -226,6 +226,7 @@ export function SessionChat({ sessionId }: { sessionId: string }) {
 		>
 			{/* Breadcrumb header */}
 			<div
+				className="window-drag"
 				style={{
 					flexShrink: 0,
 					display: "flex",
