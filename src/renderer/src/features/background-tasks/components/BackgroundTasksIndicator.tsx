@@ -38,12 +38,11 @@ export function BackgroundTasksIndicator() {
 		<div
 			className="bg-task-indicator"
 			style={{
-				flex: 1,
-				minWidth: 0,
+				flexShrink: 0,
 				display: "flex",
 				alignItems: "center",
-				justifyContent: "flex-end",
 				gap: 7,
+				paddingLeft: 10.5,
 			}}
 		>
 			{expanded && errors.length > 0 ? (
@@ -52,6 +51,17 @@ export function BackgroundTasksIndicator() {
 					onDismiss={dismiss}
 					onDismissAll={dismissAll}
 				/>
+			) : null}
+
+			{running.length > 0 ? (
+				<span
+					role="status"
+					aria-live="polite"
+					aria-label={statusLabel}
+					style={{ flexShrink: 0, display: "inline-flex" }}
+				>
+					<span className="asyncy-btn-spinner bg-task-spinner" aria-hidden />
+				</span>
 			) : null}
 
 			{errors.length > 0 ? (
@@ -79,17 +89,6 @@ export function BackgroundTasksIndicator() {
 				>
 					{errors.length === 1 ? "1 failed" : `${errors.length} failed`}
 				</button>
-			) : null}
-
-			{running.length > 0 ? (
-				<span
-					role="status"
-					aria-live="polite"
-					aria-label={statusLabel}
-					style={{ flexShrink: 0, display: "inline-flex" }}
-				>
-					<span className="asyncy-btn-spinner bg-task-spinner" aria-hidden />
-				</span>
 			) : null}
 		</div>
 	);
