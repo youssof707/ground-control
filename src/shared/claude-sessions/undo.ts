@@ -41,6 +41,21 @@ export interface DeletedSessionSnapshot {
 }
 
 export interface DeleteSessionResult {
-	snapshot: DeletedSessionSnapshot | null;
 	hookRunning: boolean;
 }
+
+export interface DeletedSessionEntry {
+	id: string;
+	sessionId: string;
+	title: string;
+	cwd: string;
+	deletedAt: number;
+	worktreeDeleted: boolean;
+}
+
+export interface RestoreDeletedResult {
+	session: ClaudeSessionFull;
+	group: SessionGroup | null;
+}
+
+export const DELETED_SESSIONS_CHANGED = "deletedSessions:changed";

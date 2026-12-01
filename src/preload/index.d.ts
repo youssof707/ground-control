@@ -9,7 +9,8 @@ import type {
 } from "../shared/schemas/claude_session";
 import type {
 	DeleteSessionResult,
-	DeletedSessionSnapshot,
+	DeletedSessionEntry,
+	RestoreDeletedResult,
 } from "../shared/claude-sessions/undo";
 import type { BabysitConfig } from "../shared/claude-sessions/babysit";
 import type { GitFixRequest, GitFixResult, ScmCommitResult } from "../shared/schemas/source_control";
@@ -108,16 +109,15 @@ declare global {
 			getSupportedModels: (sessionId?: string) => Promise<ModelInfo[]>;
 			respondPermission: (decision: PermissionDecision) => void;
 			listSessions: () => Promise<ClaudeSessionFull[]>;
-			/**
-			 * Resolves to a snapshot of everything the delete destroyed
-			 * (session + auto-pruned group), for `restoreSession` to
-			 * put back. Null when the session didn't exist.
-			 */
-			deleteSession: (sessionId: string) => Promise<DeleteSessionResult>;
+			deleteSession: (
+				sessionId: string,
+				worktreeDeleted?: boolean,
+			) => Promise<DeleteSessionResult>;
 			awaitDeleteHook: (sessionId: string) => Promise<void>;
-			restoreSession: (
-				snapshot: DeletedSessionSnapshot,
-			) => Promise<ClaudeSessionFull>;
+			listDeletedSessions: () => Promise<DeletedSessionEntry[]>;
+			restoreDeletedSession: (
+				entryId: string,
+			) => Promise<RestoreDeletedResult>;
 			renameSession: (sessionId: string, title: string) => Promise<void>;
 			pickFolder: (opts?: { defaultPath?: string }) => Promise<string | null>;
 			revealPath: (path: string) => Promise<void>;

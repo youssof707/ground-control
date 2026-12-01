@@ -38,7 +38,9 @@ import type {
 import type {
 	DeleteSessionResult,
 	DeletedSessionSnapshot,
+	RestoreDeletedResult,
 } from "../../shared/claude-sessions/undo";
+import * as recentlyDeleted from "../sessions/recentlyDeleted";
 import type { BabysitConfig } from "../../shared/claude-sessions/babysit";
 import * as appSettings from "../core/store/app_settings";
 import * as sessionStore from "../core/store/claude_session";
@@ -99,6 +101,7 @@ export interface SessionsRuntime {
 	babysitter: Babysitter;
 	renameSession(sessionId: string, title: string): Promise<void>;
 	deleteSession(sessionId: string): Promise<void>;
+	restoreDeleted(entryId: string): Promise<RestoreDeletedResult>;
 }
 
 let sessionsRuntime: SessionsRuntime | null = null;
@@ -559,7 +562,11 @@ export function registerSessionsHandlers(): SessionManager {
 	async function deleteSessionById(
 		sessionId: string,
 		exceptWebContentsId?: number,
-		opts: { runHook?: boolean } = {},
+		opts: {
+			runHook?: boolean;
+			recoverable?: boolean;
+			worktreeDeleted?: boolean;
+		} = {},
 	): Promise<DeleteSessionResult> {
 		const hookPrompt = appSettings.get().onSessionDeletePrompt?.trim();
 		const runHook =
@@ -655,110 +662,139 @@ export function registerSessionsHandlers(): SessionManager {
 			});
 		}
 
-		// Hand the renderer everything it needs to put this back. Returning
-		// null (rather than throwing) when the session didn't exist keeps
-		// delete idempotent — the caller just gets no undo entry.
-		if (!preDeleteSession) return { snapshot: null, hookRunning: runHook };
-		const snapshot: DeletedSessionSnapshot = {
-			session: preDeleteSession,
-			// Only report the group if the prune actually took it. If it
-			// survived (other members remain), `session.groupId` still points
-			// at a live record and there's nothing to re-create.
-			prunedGroup:
-				preDeleteGroup && !groupsStore.get(preDeleteGroup.id)
-					? preDeleteGroup
-					: null,
-		};
-		return { snapshot, hookRunning: runHook };
+		if (
+			opts.recoverable &&
+			preDeleteSession &&
+			!preDeleteSession.sidequestParentId
+		) {
+			recentlyDeleted.push({
+				session: preDeleteSession,
+				prunedGroup:
+					preDeleteGroup && !groupsStore.get(preDeleteGroup.id)
+						? preDeleteGroup
+						: null,
+				worktreeDeleted: opts.worktreeDeleted === true,
+			});
+		}
+		return { hookRunning: runHook };
 	}
-	ipcMain.handle("session:delete", (e, sessionId: string) =>
-		deleteSessionById(sessionId, e.sender.id, { runHook: true }),
+	ipcMain.handle(
+		"session:delete",
+		(e, sessionId: string, worktreeDeleted?: boolean) =>
+			deleteSessionById(sessionId, e.sender.id, {
+				runHook: true,
+				recoverable: true,
+				worktreeDeleted,
+			}),
 	);
 	ipcMain.handle("session:awaitDeleteHook", (_e, sessionId: string) =>
 		deleteHooks.wait(sessionId),
 	);
 
-	ipcMain.handle(
-		"session:restore",
-		async (e, snapshot: DeletedSessionSnapshot) => {
-			const { session, prunedGroup, worktreeDeleted } = snapshot;
-			await deleteHooks.abort(session.id);
-			const hookTranscript = deleteHooks.takeTranscript(session.id);
+	async function restoreSnapshot(
+		snapshot: DeletedSessionSnapshot,
+		exceptWebContentsId?: number,
+	) {
+		const { session, prunedGroup, worktreeDeleted } = snapshot;
+		await deleteHooks.abort(session.id);
+		const hookTranscript = deleteHooks.takeTranscript(session.id);
 
-			// Lift the runtime tombstone first, so the broadcasts below (and
-			// any future status the restored row reports) aren't dropped by
-			// `SessionManager.send`.
-			manager.unmarkDeleted(session.id);
+		// Lift the runtime tombstone first, so the broadcasts below (and
+		// any future status the restored row reports) aren't dropped by
+		// `SessionManager.send`.
+		manager.unmarkDeleted(session.id);
 
-			// Re-create the auto-pruned group BEFORE the session row lands, so
-			// `groupId` never points at a group that doesn't exist yet — even
-			// for the instant between the two writes.
-			if (prunedGroup && !groupsStore.get(prunedGroup.id)) {
-				try {
-					await groupsStore.create(prunedGroup);
-				} catch (err) {
-					console.error("[ccw] restore group create failed:", err);
-				}
+		// Re-create the auto-pruned group BEFORE the session row lands, so
+		// `groupId` never points at a group that doesn't exist yet — even
+		// for the instant between the two writes.
+		if (prunedGroup && !groupsStore.get(prunedGroup.id)) {
+			try {
+				await groupsStore.create(prunedGroup);
+			} catch (err) {
+				console.error("[ccw] restore group create failed:", err);
 			}
-			// Whatever happened above, never restore a dangling membership:
-			// the group may have been deleted for unrelated reasons while the
-			// undo sat in the buffer.
-			const groupId =
-				session.groupId && groupsStore.get(session.groupId)
-					? session.groupId
-					: undefined;
+		}
+		// Whatever happened above, never restore a dangling membership:
+		// the group may have been deleted for unrelated reasons while the
+		// undo sat in the buffer.
+		const groupId =
+			session.groupId && groupsStore.get(session.groupId)
+				? session.groupId
+				: undefined;
 
-			// The worktree is the one thing undo genuinely cannot bring back.
-			// Drop the binding when the cascade destroyed it on disk, and also
-			// when the registry no longer knows it (deleted separately while
-			// the undo waited) — either way, restoring the reference would
-			// render a `WorktreeChip` pointing at nothing.
-			const worktreeId =
-				!worktreeDeleted &&
-				session.worktreeId &&
-				worktreesStore.get(session.worktreeId)
-					? session.worktreeId
-					: undefined;
+		// The worktree is the one thing undo genuinely cannot bring back.
+		// Drop the binding when the cascade destroyed it on disk, and also
+		// when the registry no longer knows it (deleted separately while
+		// the undo waited) — either way, restoring the reference would
+		// render a `WorktreeChip` pointing at nothing.
+		const worktreeId =
+			!worktreeDeleted &&
+			session.worktreeId &&
+			worktreesStore.get(session.worktreeId)
+				? session.worktreeId
+				: undefined;
 
-			// A session that was mid-turn when it was deleted must not come
-			// back wearing a spinner: `session:delete` cancelled and drained
-			// its SDK loop, so there is nothing left to resume. Same
-			// normalization (and same reasoning) as the orphaned-by-a-crash
-			// sweep in `claude_session.initialize`.
-			const status =
-				session.status === "running" ||
-				session.status === "idle" ||
-				session.status === "awaiting_permission"
-					? "cancelled"
-					: session.status;
+		// A session that was mid-turn when it was deleted must not come
+		// back wearing a spinner: `session:delete` cancelled and drained
+		// its SDK loop, so there is nothing left to resume. Same
+		// normalization (and same reasoning) as the orphaned-by-a-crash
+		// sweep in `claude_session.initialize`.
+		const status =
+			session.status === "running" ||
+			session.status === "idle" ||
+			session.status === "awaiting_permission"
+				? "cancelled"
+				: session.status;
 
-			// `createSession` is exactly the write we need — it parses, clears
-			// the store-level tombstone for the id, and upserts the record —
-			// so restore reuses it rather than adding a near-identical twin.
-			const restored = await sessionStore.createSession({
-				...session,
-				messages: [...session.messages, ...hookTranscript],
-				status,
-				finishedAt: session.finishedAt ?? Date.now(),
-				groupId,
-				worktreeId,
-			});
+		// `createSession` is exactly the write we need — it parses, clears
+		// the store-level tombstone for the id, and upserts the record —
+		// so restore reuses it rather than adding a near-identical twin.
+		const restored = await sessionStore.createSession({
+			...session,
+			messages: [...session.messages, ...hookTranscript],
+			status,
+			finishedAt: session.finishedAt ?? Date.now(),
+			groupId,
+			worktreeId,
+		});
 
-			// Re-attach to the worktree registry, undoing the delete's detach.
-			// Best-effort and idempotent, mirroring the detach it reverses.
-			if (worktreeId) {
-				try {
-					await worktreesStore.attachSession(worktreeId, session.id);
-				} catch (err) {
-					console.error("[ccw] restore worktree attach failed:", err);
-				}
+		// Re-attach to the worktree registry, undoing the delete's detach.
+		// Best-effort and idempotent, mirroring the detach it reverses.
+		if (worktreeId) {
+			try {
+				await worktreesStore.attachSession(worktreeId, session.id);
+			} catch (err) {
+				console.error("[ccw] restore worktree attach failed:", err);
 			}
+		}
 
-			// Skip-self — the originating window upserts from this invoke's
-			// return value, same contract as `groups:create` / `worktrees:create`.
-			broadcast("state:changed", undefined, e.sender.id);
-			return restored;
-		},
+		// Skip-self — the originating window upserts from this invoke's
+		// return value, same contract as `groups:create` / `worktrees:create`.
+		broadcast("state:changed", undefined, exceptWebContentsId);
+		return restored;
+	}
+
+	const restoringDeleted = new Set<string>();
+	async function restoreDeleted(
+		entryId: string,
+		exceptWebContentsId?: number,
+	): Promise<RestoreDeletedResult> {
+		const snapshot = recentlyDeleted.get(entryId);
+		if (!snapshot || restoringDeleted.has(entryId)) {
+			throw new Error("That session was already restored");
+		}
+		restoringDeleted.add(entryId);
+		try {
+			const session = await restoreSnapshot(snapshot, exceptWebContentsId);
+			recentlyDeleted.remove(entryId);
+			return { session, group: snapshot.prunedGroup };
+		} finally {
+			restoringDeleted.delete(entryId);
+		}
+	}
+	ipcMain.handle("sessions:listDeleted", () => recentlyDeleted.list());
+	ipcMain.handle("sessions:restoreDeleted", (e, entryId: string) =>
+		restoreDeleted(entryId, e.sender.id),
 	);
 
 	void manager.restoreSidequests().catch((err) =>
@@ -775,8 +811,12 @@ export function registerSessionsHandlers(): SessionManager {
 		babysitter,
 		renameSession: (sessionId, title) => renameSessionById(sessionId, title),
 		deleteSession: async (sessionId) => {
-			await deleteSessionById(sessionId, undefined, { runHook: true });
+			await deleteSessionById(sessionId, undefined, {
+				runHook: true,
+				recoverable: true,
+			});
 		},
+		restoreDeleted: (entryId) => restoreDeleted(entryId),
 	};
 	return manager;
 }

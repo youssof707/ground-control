@@ -6,7 +6,6 @@ import type {
 	StartSessionInput,
 	UserTurn,
 } from "../shared/schemas/claude_session";
-import type { DeletedSessionSnapshot } from "../shared/claude-sessions/undo";
 import type { BabysitConfig } from "../shared/claude-sessions/babysit";
 import type { CreateWorktreeInput } from "../shared/schemas/worktrees";
 import type { GitFixRequest } from "../shared/schemas/source_control";
@@ -85,12 +84,13 @@ const claude = {
 	respondPermission: (decision: PermissionDecision) =>
 		ipcRenderer.send("permission:respond", decision),
 	listSessions: () => ipcRenderer.invoke("sessions:list"),
-	deleteSession: (sessionId: string) =>
-		ipcRenderer.invoke("session:delete", sessionId),
+	deleteSession: (sessionId: string, worktreeDeleted?: boolean) =>
+		ipcRenderer.invoke("session:delete", sessionId, worktreeDeleted),
 	awaitDeleteHook: (sessionId: string) =>
 		ipcRenderer.invoke("session:awaitDeleteHook", sessionId),
-	restoreSession: (snapshot: DeletedSessionSnapshot) =>
-		ipcRenderer.invoke("session:restore", snapshot),
+	listDeletedSessions: () => ipcRenderer.invoke("sessions:listDeleted"),
+	restoreDeletedSession: (entryId: string) =>
+		ipcRenderer.invoke("sessions:restoreDeleted", entryId),
 	renameSession: (sessionId: string, title: string) =>
 		ipcRenderer.invoke("session:rename", { sessionId, title }),
 	pickFolder: (opts?: { defaultPath?: string }) =>

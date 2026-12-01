@@ -7,7 +7,6 @@ struct SessionsScreen: View {
     @State private var newCwd: String?
     @State private var actionError: String?
     @State private var renaming: RemoteSessionSummary?
-    @State private var deleting: RemoteSessionSummary?
     @AppStorage("sessions.collapsedSections") private var collapsedRaw = ""
     @Environment(ShellModel.self) private var shell
 
@@ -50,25 +49,6 @@ struct SessionsScreen: View {
             }
         }
         .gRenameSession($renaming)
-        .gConfirm(
-            isPresented: deleteBinding,
-            title: "Delete \(deleting?.displayTitle ?? "session")?",
-            message: "It stops if it's running, and is removed from your Mac.",
-            confirmLabel: "Delete"
-        ) {
-            guard let session = deleting else { return }
-            do {
-                try await store.delete(session.id)
-            } catch {
-                GHaptics.error()
-                throw error
-            }
-            GHaptics.success()
-        }
-    }
-
-    private var deleteBinding: Binding<Bool> {
-        Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })
     }
 
     private var collapsed: Set<String> {
@@ -192,7 +172,7 @@ struct SessionsScreen: View {
             }
             Divider()
             Button(role: .destructive) {
-                deleting = session
+                delete(session)
             } label: {
                 Label("Delete", systemImage: GSymbol.trash)
             }
@@ -207,6 +187,20 @@ struct SessionsScreen: View {
             do {
                 try await store.interrupt(id)
                 GHaptics.medium()
+            } catch {
+                GHaptics.error()
+                actionError = GError.message(error)
+            }
+        }
+    }
+
+    private func delete(_ session: RemoteSessionSummary) {
+        actionError = nil
+        let id = session.id
+        Task {
+            do {
+                try await store.delete(id)
+                GHaptics.success()
             } catch {
                 GHaptics.error()
                 actionError = GError.message(error)

@@ -35,6 +35,17 @@ enum SessionsRepository {
             .requestVoid("DELETE", "/v1/sessions/\(sessionId.pathSegment)", timeout: APIClient.slowTimeout)
     }
 
+    static func deleted() async throws -> [RemoteDeletedSession] {
+        let response: RemoteDeletedSessionsResponse = try await APIClient.current().request("GET", "/v1/sessions/deleted")
+        return response.sessions
+    }
+
+    static func restore(_ entryId: String) async throws -> RemoteSessionSummary {
+        let response: RemoteRestoreSessionResponse = try await APIClient.current()
+            .request("POST", "/v1/sessions/deleted/\(entryId.pathSegment)/restore", timeout: APIClient.slowTimeout)
+        return response.session
+    }
+
     static func interrupt(_ sessionId: String) async throws {
         try await APIClient.current().requestVoid("POST", "/v1/sessions/\(sessionId.pathSegment)/interrupt", timeout: APIClient.slowTimeout)
     }

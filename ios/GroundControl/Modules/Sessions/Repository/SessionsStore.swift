@@ -11,6 +11,9 @@ final class SessionsStore {
     private(set) var transcripts: [String: [RemoteTranscriptItem]] = [:]
     private(set) var transcriptErrors: [String: String] = [:]
     private(set) var removed: Set<String> = []
+    private(set) var deleted: [RemoteDeletedSession] = []
+    private(set) var deletedLoaded = false
+    private(set) var deletedError: String?
 
     @ObservationIgnored private var listTask: Task<Void, Never>?
     @ObservationIgnored private var transcriptTasks: [String: Task<Void, Never>] = [:]
@@ -165,6 +168,22 @@ final class SessionsStore {
         try await SessionsRepository.interrupt(sessionId)
     }
 
+    func loadDeleted() async {
+        do {
+            deleted = try await SessionsRepository.deleted()
+            deletedError = nil
+        } catch {
+            deletedError = GError.message(error)
+        }
+        deletedLoaded = true
+    }
+
+    func restore(_ entry: RemoteDeletedSession) async throws {
+        let summary = try await SessionsRepository.restore(entry.id)
+        deleted.removeAll { $0.id == entry.id }
+        upsert(summary)
+    }
+
     func start(cwd: String, prompt: String, images: [RemoteImageAttachment] = [], mode: SessionMode) async throws -> RemoteSessionSummary {
         let summary = try await SessionsRepository.start(cwd: cwd, prompt: prompt, images: images, mode: mode)
         upsert(summary)
@@ -181,6 +200,9 @@ final class SessionsStore {
         transcripts = [:]
         transcriptErrors = [:]
         removed = []
+        deleted = []
+        deletedLoaded = false
+        deletedError = nil
         loaded = false
         error = nil
     }
