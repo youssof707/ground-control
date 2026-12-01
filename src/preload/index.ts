@@ -24,7 +24,7 @@ import type {
 	UpdateScheduleInput,
 } from "../shared/schemas/schedules";
 import { SCM_PORT_MESSAGE } from "../shared/schemas/source_control";
-import { REMOTE_IPC } from "../shared/remote";
+import { QUEUE_IPC, REMOTE_IPC, type QueueSyncPayload } from "../shared/remote";
 
 const api = {};
 
@@ -252,6 +252,9 @@ const claude = {
 		ipcRenderer.send("terminals:write", id, data),
 	resizeTerminal: (id: string, cols: number, rows: number) =>
 		ipcRenderer.send("terminals:resize", id, cols, rows),
+	syncQueue: (payload: QueueSyncPayload) =>
+		ipcRenderer.send(QUEUE_IPC.sync, payload),
+	resetQueueMirror: () => ipcRenderer.send(QUEUE_IPC.reset),
 	remote: {
 		getState: () => ipcRenderer.invoke(REMOTE_IPC.getState),
 		setEnabled: (enabled: boolean) =>

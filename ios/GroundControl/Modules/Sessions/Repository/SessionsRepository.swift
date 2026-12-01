@@ -25,6 +25,32 @@ enum SessionsRepository {
             .requestVoid("POST", "/v1/sessions/\(sessionId.pathSegment)/messages", body: body, timeout: APIClient.slowTimeout)
     }
 
+    static func queue(_ sessionId: String) async throws -> RemoteSessionQueue {
+        try await APIClient.current().request("GET", "/v1/sessions/\(sessionId.pathSegment)/queue")
+    }
+
+    static func enqueue(_ sessionId: String, text: String, images: [RemoteImageAttachment] = []) async throws -> RemoteQueuedMessage {
+        let body = RemoteSendMessageBody(text: text, images: images.isEmpty ? nil : images)
+        let response: RemoteQueueItemResponse = try await APIClient.current()
+            .request("POST", "/v1/sessions/\(sessionId.pathSegment)/queue", body: body, timeout: APIClient.slowTimeout)
+        return response.item
+    }
+
+    static func removeQueued(_ sessionId: String, messageId: String) async throws {
+        try await APIClient.current()
+            .requestVoid("DELETE", "/v1/sessions/\(sessionId.pathSegment)/queue/\(messageId.pathSegment)")
+    }
+
+    static func takeQueued(_ sessionId: String, messageId: String) async throws -> RemoteTakenMessage {
+        try await APIClient.current()
+            .request("POST", "/v1/sessions/\(sessionId.pathSegment)/queue/\(messageId.pathSegment)/take", timeout: APIClient.slowTimeout)
+    }
+
+    static func sendQueuedNow(_ sessionId: String, messageId: String) async throws {
+        try await APIClient.current()
+            .requestVoid("POST", "/v1/sessions/\(sessionId.pathSegment)/queue/\(messageId.pathSegment)/send", timeout: APIClient.slowTimeout)
+    }
+
     static func rename(_ sessionId: String, title: String) async throws {
         try await APIClient.current()
             .requestVoid("PATCH", "/v1/sessions/\(sessionId.pathSegment)", body: RemoteRenameSessionBody(title: title))

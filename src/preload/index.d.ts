@@ -45,7 +45,7 @@ import type {
 	UpdateScheduleInput,
 } from "../shared/schemas/schedules";
 import type { Skill } from "../shared/schemas/skills";
-import type { RemoteState } from "../shared/remote";
+import type { QueueSyncPayload, RemoteState } from "../shared/remote";
 import type { McpAuthStart, McpServerView } from "../shared/schemas/mcp";
 import type {
 	TerminalConfig,
@@ -271,6 +271,8 @@ declare global {
 			deleteTerminalConfig: (configId: string) => Promise<void>;
 			writeTerminal: (id: string, data: string) => void;
 			resizeTerminal: (id: string, cols: number, rows: number) => void;
+			syncQueue: (payload: QueueSyncPayload) => void;
+			resetQueueMirror: () => void;
 			remote: {
 				getState: () => Promise<RemoteState>;
 				setEnabled: (enabled: boolean) => Promise<RemoteState>;

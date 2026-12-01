@@ -94,6 +94,8 @@ struct SessionConversation<Header: View>: View {
     private var items: [RemoteTranscriptItem]? { store.transcripts[sessionId] }
     private var pending: [RemotePermissionRequest] { permissions.requests(for: sessionId) }
     private var isRemoved: Bool { store.removed.contains(sessionId) }
+    private var queue: RemoteSessionQueue { store.queue(sessionId) }
+    private var running: Bool { session?.isRunning == true }
 
     private enum Phase: Hashable { case loading, failed, empty, thread }
 
@@ -135,6 +137,7 @@ struct SessionConversation<Header: View>: View {
         .animation(Theme.Motion.spring, value: pending.map(\.requestId))
         .animation(Theme.Motion.spring, value: actionError)
         .animation(Theme.Motion.spring, value: composerError)
+        .animation(Theme.Motion.spring, value: queue.items.isEmpty)
         .animation(Theme.Motion.overlay, value: isRemoved)
         .onChange(of: pending.map(\.requestId)) { _, ids in announce(ids) }
         .task {
@@ -142,6 +145,7 @@ struct SessionConversation<Header: View>: View {
             if session == nil, !store.loaded { await store.load() }
             await store.loadTranscript(sessionId)
         }
+        .task { await store.loadQueue(sessionId) }
         .task {
             if !permissions.loaded { await permissions.load() }
             seenRequests.formUnion(pending.map(\.requestId))
@@ -310,11 +314,23 @@ struct SessionConversation<Header: View>: View {
     }
 
     private func send() async throws {
+        try await submit { text, attachments in
+            try await store.send(sessionId, text: text, images: attachments)
+        }
+    }
+
+    private func enqueue() async throws {
+        try await submit { text, attachments in
+            try await store.enqueue(sessionId, text: text, images: attachments)
+        }
+    }
+
+    private func submit(_ deliver: (String, [RemoteImageAttachment]) async throws -> Void) async throws {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         let sending = images
         guard !text.isEmpty || !sending.isEmpty else { return }
         do {
-            try await store.send(sessionId, text: text, images: sending.map(\.attachment))
+            try await deliver(text, sending.map(\.attachment))
         } catch {
             GHaptics.error()
             throw error
@@ -323,6 +339,32 @@ struct SessionConversation<Header: View>: View {
         if draft.trimmingCharacters(in: .whitespacesAndNewlines) == text { draft = "" }
         let sent = Set(sending.map(\.id))
         withAnimation(Theme.Motion.spring) { images.removeAll { sent.contains($0.id) } }
+        atBottom = true
+        withAnimation(Theme.Motion.spring) { position.scrollTo(edge: .bottom) }
+    }
+
+    private func editQueued(_ item: RemoteQueuedMessage) async throws {
+        let taken = try await store.takeQueued(sessionId, messageId: item.id)
+        let existing = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !taken.text.isEmpty {
+            draft = existing.isEmpty ? taken.text : "\(draft.trimmingCharacters(in: .newlines))\n\n\(taken.text)"
+        }
+        focused = true
+        let room = max(PendingImage.maxCount - images.count, 0)
+        var restored: [PendingImage] = []
+        for attachment in taken.images.prefix(room) {
+            if let image = await PendingImage.restore(attachment) { restored.append(image) }
+        }
+        withAnimation(Theme.Motion.spring) { images.append(contentsOf: restored) }
+        if restored.count < taken.images.count {
+            composerError = taken.images.count > room
+                ? "Only \(PendingImage.maxCount) images fit in a message. Some were left out."
+                : "Couldn't restore every image from that message."
+        }
+    }
+
+    private func sendQueuedNow(_ item: RemoteQueuedMessage) async throws {
+        try await store.sendQueuedNow(sessionId, messageId: item.id)
         atBottom = true
         withAnimation(Theme.Motion.spring) { position.scrollTo(edge: .bottom) }
     }
@@ -338,6 +380,17 @@ struct SessionConversation<Header: View>: View {
                 .id(request.requestId)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
+            if !queue.items.isEmpty {
+                QueuedMessagesTray(
+                    queue: queue,
+                    running: running,
+                    compact: focused || !pending.isEmpty,
+                    onEdit: editQueued,
+                    onSendNow: sendQueuedNow,
+                    onRemove: { try await store.removeQueued(sessionId, messageId: $0.id) }
+                )
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
             if composerError != nil {
                 GInlineError(composerError)
             }
@@ -345,9 +398,11 @@ struct SessionConversation<Header: View>: View {
                 text: $draft,
                 images: $images,
                 focused: $focused,
-                placeholder: session?.isRunning == true ? "Message Claude while it works" : "Reply to Claude",
+                placeholder: running ? "Queue a follow-up for Claude" : "Reply to Claude",
+                running: running,
                 error: $composerError,
-                onSend: send
+                onSend: send,
+                onQueue: enqueue
             )
         }
         .padding(.horizontal, Theme.Space.s3)
@@ -379,8 +434,10 @@ struct SessionComposer: View {
     @Binding var images: [PendingImage]
     @Binding var focused: Bool
     let placeholder: String
+    let running: Bool
     var error: Binding<String?>
     let onSend: () async throws -> Void
+    let onQueue: () async throws -> Void
     @State private var importing = 0
 
     private var intake: ImageAttachmentIntake {
@@ -402,17 +459,26 @@ struct SessionComposer: View {
                 GPasteTextView(text: $text, focused: $focused, placeholder: placeholder) { pasted in
                     intake.add(pasted)
                 }
-                .padding(EdgeInsets(top: 13, leading: 48, bottom: 13, trailing: 52))
+                .padding(EdgeInsets(top: 13, leading: 48, bottom: 13, trailing: running ? 100 : 52))
                 .frame(maxWidth: .infinity, minHeight: 48, alignment: .topLeading)
                 HStack(alignment: .bottom) {
                     ImageAttachMenu(intake: intake)
                     Spacer(minLength: 0)
-                    GIconButton(GSymbol.send, label: "Send", size: .sm, variant: .accent, disabled: empty || importing > 0, error: error) {
-                        try await onSend()
+                    Group {
+                        if running {
+                            QueueSendButton(disabled: empty || importing > 0, onQueue: onQueue, onSendNow: onSend, error: error)
+                                .transition(.opacity.combined(with: .scale(scale: 0.85, anchor: .trailing)))
+                        } else {
+                            GIconButton(GSymbol.send, label: "Send", size: .sm, variant: .accent, disabled: empty || importing > 0, error: error) {
+                                try await onSend()
+                            }
+                            .clipShape(Circle())
+                            .transition(.opacity.combined(with: .scale(scale: 0.85, anchor: .trailing)))
+                        }
                     }
-                    .clipShape(Circle())
-                    .scaleEffect(empty ? 0.9 : 1)
+                    .scaleEffect(empty ? 0.9 : 1, anchor: .trailing)
                     .animation(Theme.Motion.spring, value: empty)
+                    .animation(Theme.Motion.spring, value: running)
                 }
                 .padding(8)
             }

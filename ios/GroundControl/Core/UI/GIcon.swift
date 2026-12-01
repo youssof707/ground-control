@@ -9,6 +9,8 @@ enum GSymbol {
     static let chevronRight = "chevron.right"
     static let warning = "exclamationmark.triangle.fill"
     static let clock = "clock"
+    static let queue = "text.line.last.and.arrowtriangle.forward"
+    static let editText = "square.and.pencil"
     static let plus = "plus"
     static let gear = "gearshape"
     static let stop = "stop.fill"

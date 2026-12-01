@@ -6,6 +6,7 @@ import { addBroadcastTap, broadcast } from "../windows";
 import { createRemoteController, type RemoteController } from "./controller";
 import { registerRemoteIpc } from "./ipc";
 import { machineName } from "./pairing";
+import { registerQueueMirrorIpc } from "./queueMirror";
 import { buildRemoteDeps } from "./runtimeDeps";
 import { openRemoteAccessStore } from "./store";
 import { detectTailnetIp } from "./tailnet";
@@ -14,6 +15,7 @@ export const REMOTE_PORT = is.dev ? REMOTE_PORT_DEV : REMOTE_PORT_PROD;
 
 let controllerReady: Promise<RemoteController | null> | null = null;
 let unregisterIpc: (() => void) | null = null;
+let unregisterQueueMirror: (() => void) | null = null;
 
 const offState = (): RemoteState => ({
 	enabled: false,
@@ -46,6 +48,7 @@ async function createController(runtime: SessionsRuntime): Promise<RemoteControl
 
 export function initRemoteAccess(runtime: SessionsRuntime | null): void {
 	if (controllerReady || !runtime) return;
+	unregisterQueueMirror = registerQueueMirrorIpc();
 	const ready = createController(runtime);
 	controllerReady = ready;
 	const withController = async (
@@ -66,6 +69,8 @@ export async function stopRemoteAccess(): Promise<void> {
 	controllerReady = null;
 	unregisterIpc?.();
 	unregisterIpc = null;
+	unregisterQueueMirror?.();
+	unregisterQueueMirror = null;
 	const controller = ready ? await ready : null;
 	await controller?.stop();
 }

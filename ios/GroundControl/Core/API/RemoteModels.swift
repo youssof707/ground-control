@@ -367,7 +367,7 @@ enum RemoteImageMediaType: String, Codable, Hashable, Sendable {
     case webp = "image/webp"
 }
 
-struct RemoteImageAttachment: Encodable, Hashable, Sendable {
+struct RemoteImageAttachment: Codable, Hashable, Sendable {
     let mediaType: RemoteImageMediaType
     let data: String
 }
@@ -375,6 +375,32 @@ struct RemoteImageAttachment: Encodable, Hashable, Sendable {
 struct RemoteSendMessageBody: Encodable, Sendable {
     let text: String
     let images: [RemoteImageAttachment]?
+}
+
+struct RemoteQueuedMessage: Codable, Identifiable, Hashable, Sendable {
+    let id: String
+    let text: String
+    let imageCount: Int
+    let queuedAt: Double
+    let error: String?
+
+    var failed: Bool { error != nil }
+}
+
+struct RemoteSessionQueue: Codable, Hashable, Sendable {
+    var held: Bool
+    var items: [RemoteQueuedMessage]
+
+    static let empty = RemoteSessionQueue(held: false, items: [])
+}
+
+struct RemoteQueueItemResponse: Decodable, Sendable {
+    let item: RemoteQueuedMessage
+}
+
+struct RemoteTakenMessage: Decodable, Sendable {
+    let text: String
+    let images: [RemoteImageAttachment]
 }
 
 struct RemoteRenameSessionBody: Encodable, Sendable {
@@ -442,6 +468,7 @@ enum RemoteEvent: Sendable {
     case transcript(sessionId: String, item: RemoteTranscriptItem)
     case permissions([RemotePermissionRequest])
     case schedules([RemoteScheduleSummary])
+    case queue(sessionId: String, queue: RemoteSessionQueue)
     case resync
 
     private struct Envelope: Decodable { let type: String }
@@ -450,6 +477,7 @@ enum RemoteEvent: Sendable {
     private struct TranscriptPayload: Decodable { let sessionId: String; let item: RemoteTranscriptItem }
     private struct PermissionsPayload: Decodable { let requests: [RemotePermissionRequest] }
     private struct SchedulesPayload: Decodable { let schedules: [RemoteScheduleSummary] }
+    private struct QueuePayload: Decodable { let sessionId: String; let held: Bool; let items: [RemoteQueuedMessage] }
 
     static func decode(_ data: Data) -> RemoteEvent? {
         let decoder = JSONDecoder()
@@ -467,6 +495,10 @@ enum RemoteEvent: Sendable {
             return (try? decoder.decode(PermissionsPayload.self, from: data)).map { .permissions($0.requests) }
         case "schedules":
             return (try? decoder.decode(SchedulesPayload.self, from: data)).map { .schedules($0.schedules) }
+        case "queue":
+            return (try? decoder.decode(QueuePayload.self, from: data)).map {
+                .queue(sessionId: $0.sessionId, queue: RemoteSessionQueue(held: $0.held, items: $0.items))
+            }
         case "resync":
             return .resync
         default:

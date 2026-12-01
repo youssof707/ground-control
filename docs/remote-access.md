@@ -1,7 +1,8 @@
 # Remote access over Tailscale
 
 Remote access lets the Ground Control iPhone app (`ios/`) drive this Mac. From the phone
-you can watch sessions live, read transcripts, send messages (with images), rename,
+you can watch sessions live, read transcripts, send messages (with images), queue
+messages for when a turn finishes (and remove, edit or send them early), rename,
 delete and interrupt sessions, answer
 permission, plan and question prompts, start sessions in known folders, and fully manage
 scheduled jobs: create, edit (timing, model, folder, babysitter, status and chime options),
@@ -72,6 +73,11 @@ All JSON. Types and zod schemas live in `src/shared/remote.ts`. Errors are
 | GET | `/v1/sessions/:id/transcript` | | `{items: TranscriptItem[]}` |
 | POST | `/v1/sessions` | `{cwd, prompt, mode: "plan"\|"acceptEdits"}` | `{session: SessionSummary}` |
 | POST | `/v1/sessions/:id/messages` | `{text?, images?: {mediaType, data}[]}` | 204 (409 if not live and not resumable) |
+| GET | `/v1/sessions/:id/queue` | | `{held, items: QueuedMessage[]}` |
+| POST | `/v1/sessions/:id/queue` | `{text?, images?}` | `{item: QueuedMessage}` (409 if the session isn't running) |
+| DELETE | `/v1/sessions/:id/queue/:messageId` | | 204 (404 if it already left the queue) |
+| POST | `/v1/sessions/:id/queue/:messageId/take` | | `{text, images}`, removed from the queue |
+| POST | `/v1/sessions/:id/queue/:messageId/send` | | 204, removed from the queue and sent now |
 | PATCH | `/v1/sessions/:id` | `{title}` | 204 |
 | DELETE | `/v1/sessions/:id` | | 204 |
 | POST | `/v1/sessions/:id/interrupt` | | 204 |
@@ -113,6 +119,16 @@ All JSON. Types and zod schemas live in `src/shared/remote.ts`. Errors are
   - In the transcript, a failed `tool_result` sets `isError` and the error text on its
     tool item. Over SSE, it arrives as its own `tool` item with `isError: true`.
   - Interrupts and the model-switch resume turn become `marker` items.
+- The message queue is the desktop composer's queue (`useQueuedMessagesStore`). The
+  renderer stays the owner and keeps flushing it (`useQueuedMessageFlusher`), so a
+  message queued on the phone shows as a chip on the Mac and the reverse.
+  - `useRemoteQueueBridge` mirrors every non-sidequest queue to main over `queue:sync`
+    (and `queue:reset` on load). Main keeps the mirror in `remote/queueMirror.ts`.
+  - Phone enqueues and removals are sent to the window as `queue:remoteEnqueue` and
+    `queue:remoteCancel`. Queuing needs the session to be running, like the desktop.
+  - `QueuedMessage = {id, text, imageCount, queuedAt, error}`. `held` is true after a
+    Stop, until the next turn starts. `take` returns the full text and images so the
+    phone can put them back in its message box.
 - `PermissionRequest = {requestId, sessionId, toolName, input, kind}`. `kind` is `plan`
   for `ExitPlanMode` (`input.plan` is the markdown), `question` for `AskUserQuestion`
   (`input.questions`), else `tool`.
@@ -152,6 +168,7 @@ every 15 s.
 | `permission:request`, `permission:resolved` | `{type: "permissions", requests}` (full list) |
 | `schedules:changed` | `{type: "schedules", schedules}` |
 | `state:changed` | `{type: "resync"}` |
+| queue mirror change | `{type: "queue", sessionId, held, items}` |
 
 There is no dedicated deletion channel, so deletes arrive as `resync`. The
 `sessionRemoved` event type exists in the contract but is not emitted yet.
@@ -169,6 +186,7 @@ There is no dedicated deletion channel, so deletes arrive as `resync`. The
 - `src/main/remote/`
   - `index.ts`: `initRemoteAccess` and `stopRemoteAccess`.
   - `controller.ts`: the state machine, watcher and teardown.
+  - `queueMirror.ts`: main's copy of the renderer's message queues.
   - `server.ts`: the Fastify instance and the auth hook.
   - `routes/`, `events.ts`, `projection.ts`, `views.ts`, `store.ts`, `tailnet.ts`,
     `auth.ts`, `pairing.ts`, `ipc.ts`, `runtimeDeps.ts`, `types.ts`, `httpError.ts`.
