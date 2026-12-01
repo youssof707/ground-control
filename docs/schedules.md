@@ -34,6 +34,12 @@ status yet), so opening it from the widget (which marks it read) never makes the
 once you navigate away it falls back to the normal rule, so a read always-show-off row hides.
 A schedule with a running session always has a row, and its status dot becomes a spinner
 while it runs. The widget is always expanded (it has no collapse).
+Right-clicking a row opens `ScheduleContextMenu`: Run now (Stop while running), Edit (opens
+the Scheduler on that schedule's form), then On and Always show switches. Flipping either
+switch marks the schedule's unread sessions read. The row stays visible while its menu is
+open, so it can only hide once the menu closes. Escape, Tab, an outside click, scrolling,
+resizing or leaving the window closes the menu; Run now and Stop close it once they succeed
+and show their error in the menu otherwise.
 The macOS menu bar dot (`src/main/menuBarStatus.ts`) draws a ring from exactly these rows: the
 worst status color among visible rows that have a status and aren't running (red over yellow
 over green), and no ring when none do. The widget sends it over `menuBar:setTaskColor`. The

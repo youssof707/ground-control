@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+	type MouseEvent,
+	type ReactNode,
+} from "react";
 import { useNavigate } from "react-router-dom";
 import type { Schedule, ScheduleStatusColor } from "@shared/schemas/schedules";
 import { T } from "../../../design/tokens";
@@ -12,8 +20,11 @@ import { isSessionUnread } from "../lib/unread";
 import { formatShortAgo } from "../lib/messageTime";
 import { scheduleSessionTarget } from "../lib/scheduleSessionTarget";
 import { scheduleLabel } from "./SchedulesPanel";
+import { ScheduleContextMenu } from "./ScheduleContextMenu";
 
 const NOW_TICK_MS = 30_000;
+
+type RowMenu = { scheduleId: string; x: number; y: number };
 
 const TASK_COLOR_RANK: Record<ScheduleStatusColor, number> = {
 	green: 1,
@@ -55,6 +66,8 @@ export function SchedulerWidget({
 	const queue = usePermissionsStore((s) => s.queue);
 	const lastReadAt = useReadStore((s) => s.lastReadAt);
 	const now = useNow(NOW_TICK_MS);
+	const [menu, setMenu] = useState<RowMenu | null>(null);
+	const menuAnchor = useRef<HTMLElement | null>(null);
 
 	const counts = useMemo(() => {
 		const armed = Object.values(schedules).filter(
@@ -98,12 +111,19 @@ export function SchedulerWidget({
 				.filter(
 					(s) =>
 						s.id === activeScheduleId ||
+							s.id === menu?.scheduleId ||
 						runningScheduleIds.has(s.id) ||
 						(unreadByScheduleId[s.id]?.length ?? 0) > 0 ||
 						(s.status !== undefined && s.alwaysShowStatus === true),
 				)
 				.sort((a, b) => a.createdAt - b.createdAt),
-		[schedules, unreadByScheduleId, activeScheduleId, runningScheduleIds],
+		[
+			schedules,
+			unreadByScheduleId,
+			activeScheduleId,
+			runningScheduleIds,
+			menu?.scheduleId,
+		],
 	);
 
 	const menuBarTaskColor = useMemo(() => {
@@ -132,6 +152,26 @@ export function SchedulerWidget({
 		if (target) navigate(`/sessions/${target}`);
 	};
 
+	const openMenu = (schedule: Schedule, e: MouseEvent<HTMLButtonElement>) => {
+		e.preventDefault();
+		const anchor = e.currentTarget;
+		const fromKeyboard = e.clientX === 0 && e.clientY === 0;
+		const rect = anchor.getBoundingClientRect();
+		menuAnchor.current = anchor;
+		setMenu({
+			scheduleId: schedule.id,
+			x: fromKeyboard ? rect.left + 22 : e.clientX,
+			y: fromKeyboard ? rect.bottom + 2 : e.clientY,
+		});
+	};
+
+	const closeMenu = useCallback((restoreFocus: boolean) => {
+		if (restoreFocus) menuAnchor.current?.focus({ preventScroll: true });
+		menuAnchor.current = null;
+		setMenu(null);
+	}, []);
+
+	const menuSchedule = menu ? schedules[menu.scheduleId] : undefined;
 
 	return (
 		<div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
@@ -179,9 +219,26 @@ export function SchedulerWidget({
 					now={now}
 					running={runningScheduleIds.has(s.id)}
 					active={s.id === activeScheduleId}
+					menuOpen={s.id === menu?.scheduleId}
 					onClick={() => openSchedule(s)}
+					onContextMenu={(e) => openMenu(s, e)}
 				/>
 			))}
+			{menu && menuSchedule ? (
+				<ScheduleContextMenu
+					key={menu.scheduleId}
+					schedule={menuSchedule}
+					x={menu.x}
+					y={menu.y}
+					onClose={closeMenu}
+					onMarkRead={() => {
+						const unreadIds = unreadByScheduleId[menu.scheduleId];
+						if (unreadIds?.length) {
+							useReadStore.getState().markAllRead(unreadIds);
+						}
+					}}
+				/>
+			) : null}
 		</div>
 	);
 }
@@ -213,13 +270,17 @@ function StatusRow({
 	now,
 	running,
 	active,
+	menuOpen,
 	onClick,
+	onContextMenu,
 }: {
 	schedule: Schedule;
 	now: number;
 	running: boolean;
 	active: boolean;
+	menuOpen: boolean;
 	onClick: () => void;
+	onContextMenu: (e: MouseEvent<HTMLButtonElement>) => void;
 }) {
 	const status = schedule.status;
 	return (
@@ -227,8 +288,11 @@ function StatusRow({
 			type="button"
 			className="gc-bare-row gc-bare-row-sub"
 			aria-current={active ? "page" : undefined}
-			data-active={active}
+			aria-haspopup="menu"
+			aria-expanded={menuOpen}
+			data-active={active || menuOpen}
 			onClick={onClick}
+			onContextMenu={onContextMenu}
 			style={ROW_STYLE}
 		>
 			<IconSlot>

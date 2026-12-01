@@ -274,7 +274,7 @@ function ClockIcon() {
 	);
 }
 
-function PlayIcon() {
+export function PlayIcon() {
 	return (
 		<svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden>
 			<path d="M2.5 1.6v6.8L8.4 5 2.5 1.6z" fill="currentColor" />
@@ -282,7 +282,7 @@ function PlayIcon() {
 	);
 }
 
-function StopIcon() {
+export function StopIcon() {
 	return (
 		<svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden>
 			<rect x="2" y="2" width="6" height="6" rx="1" fill="currentColor" />
@@ -290,7 +290,7 @@ function StopIcon() {
 	);
 }
 
-function PencilIcon() {
+export function PencilIcon() {
 	return (
 		<svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden>
 			<path

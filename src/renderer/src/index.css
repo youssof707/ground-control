@@ -1412,6 +1412,56 @@ input[type="number"]::-webkit-outer-spin-button {
 	cursor: default;
 	background: transparent;
 }
+.sched-ctx-menu {
+	min-width: 208px;
+	max-width: 280px;
+}
+.sched-ctx-head {
+	padding: 5px 10px 6px;
+	font-size: 11.5px;
+	font-weight: 500;
+	color: oklch(0.56 0.010 70);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	user-select: none;
+}
+.sched-ctx-item {
+	gap: 9px;
+}
+.sched-ctx-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 14px;
+	flex-shrink: 0;
+	color: oklch(0.72 0.008 70);
+}
+.scm-ctx-danger .sched-ctx-icon {
+	color: inherit;
+}
+.sched-ctx-label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.sched-ctx-switch {
+	display: inline-flex;
+	margin-left: auto;
+	padding-left: 20px;
+}
+.sched-ctx-sep {
+	height: 0.5px;
+	margin: 4px 6px;
+	background: oklch(0.30 0.008 60);
+}
+.sched-ctx-error {
+	padding: 6px 10px 4px;
+	font-size: 11.5px;
+	line-height: 1.35;
+	color: oklch(0.80 0.12 25);
+	overflow-wrap: anywhere;
+}
 .scm-picker {
 	position: relative;
 	min-width: 0;

@@ -29,12 +29,14 @@ export function useScheduleControls(schedule: Schedule) {
 		stoppableSessionId ? !!s.interrupting[stoppableSessionId] : false,
 	);
 
-	const attempt = async (fn: () => Promise<void>) => {
+	const attempt = async (fn: () => Promise<void>): Promise<boolean> => {
 		setError(null);
 		try {
 			await fn();
+			return true;
 		} catch (err) {
 			setError(scheduleErrorMessage(err));
+			return false;
 		}
 	};
 
@@ -67,11 +69,12 @@ export function useScheduleControls(schedule: Schedule) {
 		const viewingPrevious =
 			viewedSessionId !== undefined &&
 			viewedSessionId === schedule.lastSessionId;
-		await attempt(async () => {
+		const ok = await attempt(async () => {
 			const sessionId = await window.claude.runScheduleNow(schedule.id);
 			if (viewingPrevious) navigate(`/sessions/${sessionId}`);
 		});
 		setStarting(false);
+		return ok;
 	};
 
 	const stopRun = () =>
