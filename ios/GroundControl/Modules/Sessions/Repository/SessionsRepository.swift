@@ -13,8 +13,8 @@ enum SessionsRepository {
         return response.items
     }
 
-    static func start(cwd: String, prompt: String, mode: SessionMode) async throws -> RemoteSessionSummary {
-        let body = RemoteStartSessionBody(cwd: cwd, prompt: prompt, mode: mode)
+    static func start(cwd: String, prompt: String, images: [RemoteImageAttachment] = [], mode: SessionMode) async throws -> RemoteSessionSummary {
+        let body = RemoteStartSessionBody(cwd: cwd, prompt: prompt, images: images.isEmpty ? nil : images, mode: mode)
         let response: RemoteStartSessionResponse = try await APIClient.current().request("POST", "/v1/sessions", body: body, timeout: APIClient.slowTimeout)
         return response.session
     }

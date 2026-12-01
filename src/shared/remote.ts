@@ -114,13 +114,6 @@ export const RemoteInfoSchema = z.object({
 });
 export type RemoteInfo = z.infer<typeof RemoteInfoSchema>;
 
-export const RemoteStartSessionBodySchema = z.object({
-	cwd: z.string().min(1),
-	prompt: z.string().min(1).max(100_000),
-	mode: SessionModeSchema,
-});
-export type RemoteStartSessionBody = z.infer<typeof RemoteStartSessionBodySchema>;
-
 export const REMOTE_IMAGE_MEDIA_TYPES = [
 	"image/jpeg",
 	"image/png",
@@ -139,6 +132,18 @@ export const RemoteImageAttachmentSchema = z.object({
 		.regex(/^[A-Za-z0-9+/]+={0,2}$/),
 });
 export type RemoteImageAttachment = z.infer<typeof RemoteImageAttachmentSchema>;
+
+export const RemoteStartSessionBodySchema = z
+	.object({
+		cwd: z.string().min(1),
+		prompt: z.string().max(100_000).default(""),
+		images: z.array(RemoteImageAttachmentSchema).max(REMOTE_MAX_IMAGES).default([]),
+		mode: SessionModeSchema,
+	})
+	.refine((body) => body.prompt.trim().length > 0 || body.images.length > 0, {
+		message: "Prompt is empty",
+	});
+export type RemoteStartSessionBody = z.infer<typeof RemoteStartSessionBodySchema>;
 
 export const RemoteSendMessageBodySchema = z
 	.object({

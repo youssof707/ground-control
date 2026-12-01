@@ -341,6 +341,7 @@ struct RemoteInfo: Codable, Hashable, Sendable {
 struct RemoteStartSessionBody: Encodable, Sendable {
     let cwd: String
     let prompt: String
+    let images: [RemoteImageAttachment]?
     let mode: SessionMode
 }
 

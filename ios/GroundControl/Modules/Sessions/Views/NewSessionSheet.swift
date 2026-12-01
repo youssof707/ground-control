@@ -28,6 +28,9 @@ struct NewSessionSheet: View {
     @State private var selected: String?
     @State private var mode: SessionMode = .plan
     @State private var prompt = ""
+    @State private var promptFocused = false
+    @State private var images: [PendingImage] = []
+    @State private var importing = 0
     @State private var error: String?
     @State private var showAll = false
 
@@ -40,8 +43,14 @@ struct NewSessionSheet: View {
         return model.error == nil ? .loading : .failed
     }
 
+    private var intake: ImageAttachmentIntake {
+        ImageAttachmentIntake(images: $images, importing: $importing, error: $error)
+    }
+
     private var canStart: Bool {
-        selected != nil && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        selected != nil
+            && importing == 0
+            && (!prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !images.isEmpty)
     }
 
     var body: some View {
@@ -61,9 +70,7 @@ struct NewSessionSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            section("Prompt") {
-                GTextArea("What should Claude work on?", text: $prompt, minLines: 4, maxLines: 8)
-            }
+            section("Prompt") { promptField }
             if error != nil {
                 GInlineError(error)
             }
@@ -75,6 +82,7 @@ struct NewSessionSheet: View {
                     session = try await SessionsStore.shared.start(
                         cwd: cwd,
                         prompt: prompt.trimmingCharacters(in: .whitespacesAndNewlines),
+                        images: images.map(\.attachment),
                         mode: mode
                     )
                 } catch {
@@ -87,6 +95,8 @@ struct NewSessionSheet: View {
         }
         .animation(Theme.Motion.spring, value: error)
         .animation(Theme.Motion.overlay, value: workspacesPhase)
+        .animation(Theme.Motion.spring, value: images.map(\.id))
+        .animation(Theme.Motion.spring, value: importing)
         .task {
             if selected == nil { selected = initialCwd }
             await model.load()
@@ -95,6 +105,26 @@ struct NewSessionSheet: View {
                 showAll = true
             }
         }
+    }
+
+    private var promptField: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !images.isEmpty || importing > 0 {
+                ImageAttachmentStrip(images: $images, importing: importing, insets: EdgeInsets(top: 10, leading: 0, bottom: 2, trailing: 0))
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+            GPasteTextView(text: $prompt, focused: $promptFocused, placeholder: "What should Claude work on?", lines: 4...8) { pasted in
+                intake.add(pasted)
+            }
+            .padding(.top, 11)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            ImageAttachMenu(intake: intake)
+                .padding(.leading, -8)
+                .padding(.vertical, 2)
+        }
+        .gFieldChrome(focused: promptFocused)
+        .contentShape(Rectangle())
+        .onTapGesture { promptFocused = true }
     }
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
@@ -148,7 +178,7 @@ struct NewSessionSheet: View {
         } else {
             VStack(spacing: 6) {
                 ForEach(0..<collapsedCount, id: \.self) { _ in
-                    GOptionRow("Workspace", subtitle: "~/Workspace", selected: false) {}
+                    GOptionRow("Workspace", selected: false) {}
                 }
             }
             .hidden()
@@ -173,7 +203,6 @@ struct NewSessionSheet: View {
                 ForEach(shown) { workspace in
                     GOptionRow(
                         workspace.folderName,
-                        subtitle: abbreviate(workspace.cwd),
                         selected: selected == workspace.cwd
                     ) {
                         guard selected != workspace.cwd else { return }
@@ -189,13 +218,5 @@ struct NewSessionSheet: View {
                 }
             }
         }
-    }
-
-    private func abbreviate(_ path: String) -> String {
-        let parts = path.split(separator: "/", omittingEmptySubsequences: true)
-        if parts.count >= 2, parts[0] == "Users" {
-            return "~/" + parts.dropFirst(2).joined(separator: "/")
-        }
-        return path
     }
 }

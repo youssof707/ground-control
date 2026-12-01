@@ -165,8 +165,8 @@ final class SessionsStore {
         try await SessionsRepository.interrupt(sessionId)
     }
 
-    func start(cwd: String, prompt: String, mode: SessionMode) async throws -> RemoteSessionSummary {
-        let summary = try await SessionsRepository.start(cwd: cwd, prompt: prompt, mode: mode)
+    func start(cwd: String, prompt: String, images: [RemoteImageAttachment] = [], mode: SessionMode) async throws -> RemoteSessionSummary {
+        let summary = try await SessionsRepository.start(cwd: cwd, prompt: prompt, images: images, mode: mode)
         upsert(summary)
         return summary
     }
