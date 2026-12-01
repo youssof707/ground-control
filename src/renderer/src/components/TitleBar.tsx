@@ -7,9 +7,8 @@ import {
 } from "react";
 import { T } from "../design/tokens";
 
-export const TITLE_BAR_HEIGHT = 30;
+const TITLE_BAR_HEIGHT = 30;
 export const SIDEBAR_DEFAULT_WIDTH = 320;
-export const SIDEBAR_WIDTH_VAR = "--sidebar-width";
 
 const LIGHT_SIZE = 12;
 const GLYPH = "rgba(0, 0, 0, 0.55)";
@@ -110,7 +109,7 @@ export function TitleBar() {
 				alignItems: "center",
 				gap: 14,
 				padding: "0 12px",
-				background: `linear-gradient(to right, ${T.sidebar} var(${SIDEBAR_WIDTH_VAR}, ${SIDEBAR_DEFAULT_WIDTH}px), ${T.win} 0)`,
+				background: T.sidebar,
 				userSelect: "none",
 			}}
 		>

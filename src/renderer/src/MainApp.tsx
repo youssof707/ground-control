@@ -42,12 +42,7 @@ import { useDeleteSessionHotkey } from "./features/claude-sessions/hooks/useDele
 import { useHandoffLastMessageHotkey } from "./features/claude-sessions/hooks/useHandoffLastMessageHotkey";
 import { CommandPaletteModal } from "./features/claude-sessions/components/CommandPaletteModal";
 import { T } from "./design/tokens";
-import {
-	SIDEBAR_DEFAULT_WIDTH,
-	SIDEBAR_WIDTH_VAR,
-	TITLE_BAR_HEIGHT,
-	TitleBar,
-} from "./components/TitleBar";
+import { SIDEBAR_DEFAULT_WIDTH, TitleBar } from "./components/TitleBar";
 
 const SIDEBAR_MIN_WIDTH = 260;
 
@@ -101,7 +96,6 @@ export default function MainApp() {
 				fontFamily: T.sans,
 			}}
 		>
-			<TitleBar />
 			<MainBody />
 			<UpdateModal />
 			<CommandPaletteModal />
@@ -175,10 +169,6 @@ function SessionsListSidebarShell() {
 		}
 	}, [persistedWidth]);
 
-	useEffect(() => {
-		document.documentElement.style.setProperty(SIDEBAR_WIDTH_VAR, `${width}px`);
-	}, [width]);
-
 	const computeMax = () =>
 		Math.min(560, Math.floor(window.innerWidth * 0.5));
 
@@ -229,7 +219,10 @@ function SessionsListSidebarShell() {
 					position: "relative",
 				}}
 			>
-				<SessionsList activeSessionId={activeSessionId} />
+				<TitleBar />
+				<div style={{ flex: 1, minHeight: 0 }}>
+					<SessionsList activeSessionId={activeSessionId} />
+				</div>
 				<SidebarFooter />
 			</div>
 			<div
@@ -250,17 +243,6 @@ function SessionsListSidebarShell() {
 					zIndex: 1,
 				}}
 			>
-				<div
-					style={{
-						position: "absolute",
-						top: -TITLE_BAR_HEIGHT,
-						height: TITLE_BAR_HEIGHT,
-						left: 0,
-						width: 1,
-						background: T.borderSoft,
-						pointerEvents: "none",
-					}}
-				/>
 				<div
 					style={{
 						position: "absolute",

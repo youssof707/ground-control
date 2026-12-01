@@ -27,7 +27,14 @@ body {
 .title-bar button {
 	-webkit-app-region: no-drag;
 }
-body:has(.modal-backdrop) .title-bar {
+.window-drag {
+	-webkit-app-region: drag;
+}
+.window-drag > * {
+	-webkit-app-region: no-drag;
+}
+body:has(.modal-backdrop) .title-bar,
+body:has(.modal-backdrop) .window-drag {
 	-webkit-app-region: no-drag;
 }
 .title-bar-light {
