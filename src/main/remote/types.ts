@@ -1,7 +1,7 @@
 import type { SessionManager } from "../sessions/SessionManager";
 import type { PermissionBroker } from "../sessions/PermissionBroker";
 import type { ClaudeSessionFull } from "../../shared/schemas/claude_session";
-import type { Schedule } from "../../shared/schemas/schedules";
+import type { Schedule, ScheduleGroup } from "../../shared/schemas/schedules";
 import type { SessionGroup } from "../../shared/schemas/session_groups";
 import type { Worktree } from "../../shared/schemas/worktrees";
 import type { RemoteModel, RemoteScheduleDefaults, RemoteScheduleInput } from "../../shared/remote";
@@ -24,6 +24,7 @@ export interface RemoteDeps {
 	defaultModel(): string | undefined;
 	directoryExists(path: string): Promise<boolean>;
 	listSchedules(): Schedule[];
+	listScheduleGroups(): ScheduleGroup[];
 	getSchedule(id: string): Schedule | undefined;
 	runSchedule(id: string): Promise<unknown>;
 	setScheduleEnabled(id: string, enabled: boolean): Promise<unknown>;

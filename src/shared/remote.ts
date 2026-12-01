@@ -97,6 +97,7 @@ export const RemoteScheduleSummarySchema = z.object({
 	sessionId: z.string().nullable(),
 	lastSkipReason: z.string().nullable(),
 	lastError: z.string().nullable(),
+	group: RemoteSessionGroupSchema.nullable(),
 });
 export type RemoteScheduleSummary = z.infer<typeof RemoteScheduleSummarySchema>;
 

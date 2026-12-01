@@ -214,7 +214,17 @@ describe("summaries", () => {
 			sessionId: null,
 			lastSkipReason: null,
 			lastError: null,
+			group: null,
 		});
+		expect(
+			summarizeSchedule(makeSchedule(), false, 0, {
+				id: "g1",
+				name: "Monitors",
+				color: "blue",
+				createdAt: 3,
+				collapsed: true,
+			}).group,
+		).toEqual({ id: "g1", name: "Monitors", color: "blue", createdAt: 3 });
 		expect(summarizeSchedule(makeSchedule({ title: " ", nextFireAt: undefined }), false)).toMatchObject({
 			name: "Run the nightly checks",
 			nextRunAt: null,

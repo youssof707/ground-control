@@ -167,6 +167,7 @@ struct RemoteScheduleSummary: Codable, Identifiable, Hashable, Sendable {
     let sessionId: String?
     let lastSkipReason: String?
     let lastError: String?
+    let group: RemoteSessionGroup?
 
     var nextRunDate: Date? { nextRunAt.map(Date.init(ms:)) }
     var lastRunDate: Date? { lastRunAt.map(Date.init(ms:)) }

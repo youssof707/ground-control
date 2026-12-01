@@ -38,7 +38,9 @@ import type {
 } from "../shared/schemas/shortcuts";
 import type {
 	CreateScheduleInput,
+	PlaceSchedulesInput,
 	Schedule,
+	ScheduleGroup,
 	UpdateScheduleInput,
 } from "../shared/schemas/schedules";
 import type { Skill } from "../shared/schemas/skills";
@@ -195,6 +197,16 @@ declare global {
 			) => Promise<Schedule>;
 			clearScheduleStatus: (id: string) => Promise<void>;
 			runScheduleNow: (id: string) => Promise<string>;
+			placeSchedules: (input: PlaceSchedulesInput) => Promise<void>;
+			listScheduleGroups: () => Promise<ScheduleGroup[]>;
+			createScheduleGroup: (
+				input: CreateSessionGroupInput,
+			) => Promise<ScheduleGroup>;
+			updateScheduleGroup: (input: UpdateSessionGroupInput) => Promise<void>;
+			setScheduleGroupCollapsed: (
+				groupId: string,
+				collapsed: boolean,
+			) => Promise<void>;
 			listSkills: () => Promise<Skill[]>;
 			openSkillsFolder: () => Promise<void>;
 			getAppInfo: () => Promise<{

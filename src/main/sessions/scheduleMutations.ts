@@ -3,19 +3,79 @@ import * as schedulesStore from "../core/store/schedules";
 import { broadcast } from "../windows";
 import {
 	CreateScheduleInputSchema,
+	PlaceSchedulesInputSchema,
 	UpdateScheduleInputSchema,
 	nextFireAfter,
 	type CreateScheduleInput,
+	type PlaceSchedulesInput,
 	type Schedule,
+	type ScheduleGroup,
 	type ScheduleKind,
 	type UpdateScheduleInput,
 } from "../../shared/schemas/schedules";
+import {
+	CreateSessionGroupInputSchema,
+	UpdateSessionGroupInputSchema,
+	type CreateSessionGroupInput,
+	type UpdateSessionGroupInput,
+} from "../../shared/schemas/session_groups";
 import type { ScheduleRunner } from "./ScheduleRunner";
 import { requestAuthorization } from "./wakeScheduler";
 import { directoryExists } from "./fsUtils";
 
 export const pushSchedules = () =>
 	broadcast("schedules:changed", schedulesStore.list());
+
+const pushSchedulesAndGroups = () => {
+	pushSchedules();
+	broadcast("scheduleGroups:changed", schedulesStore.listGroups());
+};
+
+function groupName(raw: string): string {
+	const name = raw.trim();
+	if (!name) throw new Error("Group name is required");
+	return name;
+}
+
+export async function createScheduleGroup(
+	raw: CreateSessionGroupInput,
+): Promise<ScheduleGroup> {
+	const input = CreateSessionGroupInputSchema.parse(raw);
+	const group = await schedulesStore.createGroup({
+		id: ulid(),
+		name: groupName(input.name),
+		color: input.color,
+		createdAt: Date.now(),
+		collapsed: false,
+	});
+	pushSchedulesAndGroups();
+	return group;
+}
+
+export async function updateScheduleGroup(
+	raw: UpdateSessionGroupInput,
+): Promise<void> {
+	const input = UpdateSessionGroupInputSchema.parse(raw);
+	await schedulesStore.updateGroup(input.groupId, {
+		name: groupName(input.name),
+		color: input.color,
+	});
+	pushSchedulesAndGroups();
+}
+
+export async function setScheduleGroupCollapsed(
+	groupId: string,
+	collapsed: boolean,
+): Promise<void> {
+	await schedulesStore.updateGroup(groupId, { collapsed: collapsed === true });
+	pushSchedulesAndGroups();
+}
+
+export async function placeSchedules(raw: PlaceSchedulesInput): Promise<void> {
+	const input = PlaceSchedulesInputSchema.parse(raw);
+	await schedulesStore.place(input.groupId, input.ids);
+	pushSchedulesAndGroups();
+}
 
 function assertFuture(kind: ScheduleKind, now: number): void {
 	if (kind.type === "once" && kind.at <= now) {
@@ -80,7 +140,7 @@ export async function removeSchedule(
 ): Promise<void> {
 	runner.remove(id);
 	await schedulesStore.remove(id);
-	pushSchedules();
+	pushSchedulesAndGroups();
 }
 
 export async function updateSchedule(

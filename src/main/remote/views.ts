@@ -16,6 +16,7 @@ import {
 	type SessionPlacement,
 } from "./projection";
 import type { RemoteDeps } from "./types";
+import { scheduleSections } from "../../shared/scheduleGroups";
 
 const ACTIVE_STATUSES = new Set(["running", "awaiting_permission"]);
 
@@ -104,14 +105,12 @@ function isScheduleRunning(deps: RemoteDeps, lastSessionId: string | undefined):
 
 export function listScheduleSummaries(deps: RemoteDeps): RemoteScheduleSummary[] {
 	const now = Date.now();
-	return deps
-		.listSchedules()
-		.map((s) => summarizeSchedule(s, isScheduleRunning(deps, s.lastSessionId), now))
-		.sort((a, b) => {
-			const an = a.nextRunAt ?? Number.POSITIVE_INFINITY;
-			const bn = b.nextRunAt ?? Number.POSITIVE_INFINITY;
-			return an - bn || a.name.localeCompare(b.name);
-		});
+	const groups = Object.fromEntries(deps.listScheduleGroups().map((g) => [g.id, g]));
+	return scheduleSections(deps.listSchedules(), groups).flatMap((section) =>
+		section.schedules.map((s) =>
+			summarizeSchedule(s, isScheduleRunning(deps, s.lastSessionId), now, section.group),
+		),
+	);
 }
 
 export function listWorkspaces(deps: RemoteDeps): RemoteWorkspace[] {
