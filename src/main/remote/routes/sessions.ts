@@ -105,19 +105,16 @@ export function registerSessionRoutes(app: FastifyInstance, deps: RemoteDeps): v
 		return { items: projectTranscript(stored?.messages ?? []) };
 	});
 
-	app.post("/v1/sessions", async (request) => {
+	app.post("/v1/sessions", { bodyLimit: REMOTE_MESSAGE_BODY_LIMIT }, async (request) => {
 		const body = parseBody(RemoteStartSessionBodySchema, request.body);
 		const known = listWorkspaces(deps).some((w) => w.cwd === body.cwd);
 		if (!known) throw new HttpError(400, "cwd is not a known workspace");
 		if (!(await deps.directoryExists(body.cwd))) {
 			throw new HttpError(400, "That folder no longer exists");
 		}
+		const content = messageBlocks({ text: body.prompt, images: body.images });
 		const sendPrompt = (session: ClaudeSession) =>
-			deps.manager.pushUserMessage(
-				session.id,
-				[{ type: "text", text: body.prompt }],
-				{ broadcast: true },
-			);
+			deps.manager.pushUserMessage(session.id, content, { broadcast: true });
 		const session = await waitForNewSession(
 			deps,
 			body.cwd,
