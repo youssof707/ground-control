@@ -9,6 +9,7 @@ import { useSessionsBootstrap } from "./features/claude-sessions/hooks/useSessio
 import { useNotificationRouter } from "./features/claude-sessions/hooks/useNotificationRouter";
 import { useDockUnreadBadge } from "./features/claude-sessions/hooks/useDockUnreadBadge";
 import { useQueuedMessageFlusher } from "./features/claude-sessions/hooks/useQueuedMessageFlusher";
+import { useRemoteQueueBridge } from "./features/claude-sessions/hooks/useRemoteQueueBridge";
 import { useUpdater } from "./features/updater/hooks/useUpdater";
 import { UpdateModal } from "./features/updater/components/UpdateModal";
 import { SessionsList } from "./features/claude-sessions/components/SessionsList";
@@ -59,6 +60,7 @@ export default function MainApp() {
 	// done. Mounted app-level (not inside the composer) so a queue still
 	// fires after navigating away from the session that queued it.
 	useQueuedMessageFlusher();
+	useRemoteQueueBridge();
 	// Global ⌘S — opens/creates the sidequest panel. Mounted once, here.
 	useSidequestHotkey();
 	// Global ⌘R — focuses the main composer, quoting any highlighted

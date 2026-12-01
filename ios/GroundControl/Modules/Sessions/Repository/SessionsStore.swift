@@ -11,6 +11,7 @@ final class SessionsStore {
     private(set) var transcripts: [String: [RemoteTranscriptItem]] = [:]
     private(set) var transcriptErrors: [String: String] = [:]
     private(set) var removed: Set<String> = []
+    private(set) var queues: [String: RemoteSessionQueue] = [:]
     private(set) var deleted: [RemoteDeletedSession] = []
     private(set) var deletedLoaded = false
     private(set) var deletedError: String?
@@ -90,6 +91,53 @@ final class SessionsStore {
         buffered[id] = nil
     }
 
+    func queue(_ id: String) -> RemoteSessionQueue {
+        queues[id] ?? .empty
+    }
+
+    func loadQueue(_ id: String) async {
+        guard let next = try? await SessionsRepository.queue(id) else { return }
+        queues[id] = next
+    }
+
+    func enqueue(_ sessionId: String, text: String, images: [RemoteImageAttachment] = []) async throws {
+        let item = try await SessionsRepository.enqueue(sessionId, text: text, images: images)
+        var current = queue(sessionId)
+        guard !current.items.contains(where: { $0.id == item.id }) else { return }
+        current.items.append(item)
+        queues[sessionId] = current
+    }
+
+    func removeQueued(_ sessionId: String, messageId: String) async throws {
+        let before = queues[sessionId]
+        dropQueued(sessionId, messageId: messageId)
+        do {
+            try await SessionsRepository.removeQueued(sessionId, messageId: messageId)
+        } catch {
+            if let before, queues[sessionId]?.items.contains(where: { $0.id == messageId }) != true {
+                queues[sessionId] = before
+            }
+            throw error
+        }
+    }
+
+    func takeQueued(_ sessionId: String, messageId: String) async throws -> RemoteTakenMessage {
+        let taken = try await SessionsRepository.takeQueued(sessionId, messageId: messageId)
+        dropQueued(sessionId, messageId: messageId)
+        return taken
+    }
+
+    func sendQueuedNow(_ sessionId: String, messageId: String) async throws {
+        try await SessionsRepository.sendQueuedNow(sessionId, messageId: messageId)
+        dropQueued(sessionId, messageId: messageId)
+    }
+
+    private func dropQueued(_ sessionId: String, messageId: String) {
+        guard var current = queues[sessionId] else { return }
+        current.items.removeAll { $0.id == messageId }
+        queues[sessionId] = current
+    }
+
     func watch(_ id: String) {
         watching[id, default: 0] += 1
     }
@@ -106,6 +154,7 @@ final class SessionsStore {
         case .sessionRemoved(let id):
             sessions.removeAll { $0.id == id }
             transcripts[id] = nil
+            queues[id] = nil
             removed.insert(id)
         case .transcript(let sessionId, let item):
             if buffered[sessionId] != nil {
@@ -118,6 +167,8 @@ final class SessionsStore {
                 items.append(item)
             }
             transcripts[sessionId] = items
+        case .queue(let sessionId, let queue):
+            queues[sessionId] = queue
         case .resync:
             Task { await resync() }
         case .permissions, .schedules:
@@ -130,9 +181,13 @@ final class SessionsStore {
         for id in transcripts.keys where !active.contains(id) {
             transcripts[id] = nil
         }
+        for id in queues.keys where !active.contains(id) {
+            queues[id] = nil
+        }
         await load()
         for id in active where !removed.contains(id) {
             await loadTranscript(id)
+            await loadQueue(id)
         }
     }
 
@@ -199,6 +254,7 @@ final class SessionsStore {
         sessions = []
         transcripts = [:]
         transcriptErrors = [:]
+        queues = [:]
         removed = []
         deleted = []
         deletedLoaded = false

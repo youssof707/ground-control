@@ -5,7 +5,7 @@ import type {
 	SessionMessage,
 	SessionStatus,
 } from "../../shared/schemas/claude_session";
-import type { RemoteEvent } from "../../shared/remote";
+import { QUEUE_CHANGED_CHANNEL, type RemoteEvent } from "../../shared/remote";
 import { projectMessage, type ProjectionContext } from "./projection";
 import { listPermissions, listScheduleSummaries, sessionSummary } from "./views";
 import type { BroadcastTap, RemoteDeps } from "./types";
@@ -108,6 +108,12 @@ function permissionEvents(
 	return events;
 }
 
+function queueEvents(deps: RemoteDeps, payload: unknown): RemoteEvent[] {
+	if (!isRecord(payload) || typeof payload.sessionId !== "string") return [];
+	const sessionId = payload.sessionId;
+	return [{ type: "queue", sessionId, ...deps.queueOf(sessionId) }];
+}
+
 export function translateBroadcast(
 	deps: RemoteDeps,
 	channel: string,
@@ -133,6 +139,8 @@ export function translateBroadcast(
 				return [{ type: "schedules", schedules: listScheduleSummaries(deps) }];
 			case "state:changed":
 				return [{ type: "resync" }];
+			case QUEUE_CHANGED_CHANNEL:
+				return queueEvents(deps, payload);
 			default:
 				return [];
 		}

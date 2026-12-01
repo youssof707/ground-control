@@ -8,6 +8,13 @@ export const REMOTE_PORT_PROD = 41751;
 export const REMOTE_PORT_DEV = 41752;
 export const REMOTE_PAIR_SCHEME = "gcremote";
 export const SESSION_HOLD_QUEUE_CHANNEL = "session:holdQueue";
+export const QUEUE_IPC = {
+	sync: "queue:sync",
+	reset: "queue:reset",
+	enqueue: "queue:remoteEnqueue",
+	cancel: "queue:remoteCancel",
+} as const;
+export const QUEUE_CHANGED_CHANNEL = "remote:queueChanged";
 
 export const RemoteSessionGroupSchema = z.object({
 	id: z.string(),
@@ -164,6 +171,55 @@ export const RemoteSendMessageBodySchema = z
 		message: "Message is empty",
 	});
 
+export const QueueMirrorItemSchema = z.object({
+	id: z.string().min(1),
+	text: z.string(),
+	images: z.array(
+		z.object({ mediaType: z.enum(REMOTE_IMAGE_MEDIA_TYPES), data: z.string() }),
+	),
+	queuedAt: z.number(),
+	error: z.string().nullable(),
+});
+export type QueueMirrorItem = z.infer<typeof QueueMirrorItemSchema>;
+
+export const QueueSyncPayloadSchema = z.object({
+	sessionId: z.string().min(1),
+	held: z.boolean(),
+	items: z.array(QueueMirrorItemSchema),
+});
+export type QueueSyncPayload = z.infer<typeof QueueSyncPayloadSchema>;
+
+export interface QueueEnqueuePayload {
+	sessionId: string;
+	id: string;
+	text: string;
+	images: RemoteImageAttachment[];
+	queuedAt: number;
+}
+
+export interface QueueCancelPayload {
+	sessionId: string;
+	messageId: string;
+}
+
+export interface RemoteQueuedMessage {
+	id: string;
+	text: string;
+	imageCount: number;
+	queuedAt: number;
+	error: string | null;
+}
+
+export interface RemoteSessionQueue {
+	held: boolean;
+	items: RemoteQueuedMessage[];
+}
+
+export interface RemoteTakenMessage {
+	text: string;
+	images: RemoteImageAttachment[];
+}
+
 const REMOTE_MAX_TITLE_LENGTH = 200;
 
 export const RemoteRenameSessionBodySchema = z.object({
@@ -230,6 +286,7 @@ export type RemoteEvent =
 	| { type: "transcript"; sessionId: string; item: RemoteTranscriptItem }
 	| { type: "permissions"; requests: RemotePermissionRequest[] }
 	| { type: "schedules"; schedules: RemoteScheduleSummary[] }
+	| ({ type: "queue"; sessionId: string } & RemoteSessionQueue)
 	| { type: "resync" };
 
 export type RemoteStatus = "off" | "waiting" | "listening" | "error";

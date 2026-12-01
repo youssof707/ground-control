@@ -5,7 +5,14 @@ import type { Schedule, ScheduleGroup } from "../../shared/schemas/schedules";
 import type { SessionGroup } from "../../shared/schemas/session_groups";
 import type { Worktree } from "../../shared/schemas/worktrees";
 import type { DeletedSessionEntry } from "../../shared/claude-sessions/undo";
-import type { RemoteModel, RemoteScheduleDefaults, RemoteScheduleInput } from "../../shared/remote";
+import type {
+	QueueEnqueuePayload,
+	QueueMirrorItem,
+	RemoteModel,
+	RemoteScheduleDefaults,
+	RemoteScheduleInput,
+	RemoteSessionQueue,
+} from "../../shared/remote";
 
 export type BroadcastTap = (channel: string, payload: unknown) => void;
 
@@ -41,6 +48,9 @@ export interface RemoteDeps {
 	listModels(): Promise<RemoteModel[]>;
 	addBroadcastTap(tap: BroadcastTap): () => void;
 	holdQueuedMessages(sessionId: string): void;
+	queueOf(sessionId: string): RemoteSessionQueue;
+	enqueueMessage(payload: QueueEnqueuePayload): boolean;
+	takeQueuedMessage(sessionId: string, messageId: string): QueueMirrorItem | null;
 	appVersion(): string;
 	machineName(): string;
 }

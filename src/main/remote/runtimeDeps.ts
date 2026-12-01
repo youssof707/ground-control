@@ -15,9 +15,22 @@ import {
 	updateSchedule,
 } from "../sessions/scheduleMutations";
 import { clearStatus } from "../sessions/scheduleStatus";
-import { SESSION_HOLD_QUEUE_CHANNEL } from "../../shared/remote";
-import { addBroadcastTap, broadcast } from "../windows";
+import {
+	QUEUE_CHANGED_CHANNEL,
+	QUEUE_IPC,
+	SESSION_HOLD_QUEUE_CHANNEL,
+	type QueueCancelPayload,
+	type QueueEnqueuePayload,
+} from "../../shared/remote";
+import { addBroadcastTap, broadcast, getPrimary } from "../windows";
 import { machineName } from "./pairing";
+import {
+	addToMirror,
+	dropFromMirror,
+	onQueueChange,
+	queuedItem,
+	queueView,
+} from "./queueMirror";
 import type { RemoteDeps } from "./types";
 
 export function buildRemoteDeps(runtime: SessionsRuntime): RemoteDeps {
@@ -72,9 +85,43 @@ export function buildRemoteDeps(runtime: SessionsRuntime): RemoteDeps {
 				displayName: m.displayName,
 				description: m.description,
 			})),
-		addBroadcastTap,
+		addBroadcastTap: (tap) => {
+			const untap = addBroadcastTap(tap);
+			const unlisten = onQueueChange((sessionId) =>
+				tap(QUEUE_CHANGED_CHANNEL, { sessionId }),
+			);
+			return () => {
+				untap();
+				unlisten();
+			};
+		},
 		holdQueuedMessages: (sessionId) =>
 			broadcast(SESSION_HOLD_QUEUE_CHANNEL, { sessionId }),
+		queueOf: (sessionId) => queueView(sessionId),
+		enqueueMessage: (payload) => {
+			const win = getPrimary();
+			if (!win) return false;
+			win.webContents.send(QUEUE_IPC.enqueue, payload satisfies QueueEnqueuePayload);
+			addToMirror(payload.sessionId, {
+				id: payload.id,
+				text: payload.text,
+				images: payload.images,
+				queuedAt: payload.queuedAt,
+				error: null,
+			});
+			return true;
+		},
+		takeQueuedMessage: (sessionId, messageId) => {
+			const item = queuedItem(sessionId, messageId);
+			const win = getPrimary();
+			if (!item || !win) return null;
+			win.webContents.send(QUEUE_IPC.cancel, {
+				sessionId,
+				messageId,
+			} satisfies QueueCancelPayload);
+			dropFromMirror(sessionId, messageId);
+			return item;
+		},
 		appVersion: () => app.getVersion(),
 		machineName,
 	};

@@ -19,6 +19,15 @@ struct PendingImage: Identifiable, Hashable, @unchecked Sendable {
         await Task.detached(priority: .userInitiated) { encode(data) }.value
     }
 
+    static func restore(_ attachment: RemoteImageAttachment) async -> PendingImage? {
+        await Task.detached(priority: .userInitiated) { decode(attachment) }.value
+    }
+
+    nonisolated private static func decode(_ attachment: RemoteImageAttachment) -> PendingImage? {
+        guard let data = Data(base64Encoded: attachment.data), let image = UIImage(data: data) else { return nil }
+        return PendingImage(attachment: attachment, thumbnail: thumbnail(image))
+    }
+
     nonisolated private static func encode(_ data: Data) -> PendingImage? {
         guard let source = UIImage(data: data), source.size.width > 0, source.size.height > 0 else { return nil }
         let scale = min(1, maxEdge / max(source.size.width, source.size.height))

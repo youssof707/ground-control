@@ -1,10 +1,13 @@
+import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import {
 	REMOTE_MESSAGE_BODY_LIMIT,
 	RemoteRenameSessionBodySchema,
 	RemoteSendMessageBodySchema,
 	RemoteStartSessionBodySchema,
+	type RemoteQueuedMessage,
 	type RemoteSendMessageBody,
+	type RemoteTakenMessage,
 } from "../../../shared/remote";
 import type {
 	ClaudeSession,
@@ -25,6 +28,7 @@ export const START_TIMEOUT_MS = 20_000;
 const LATE_START_MS = 120_000;
 
 type IdParams = { Params: { id: string } };
+type QueuedParams = { Params: { id: string; messageId: string } };
 
 function requireSession(deps: RemoteDeps, id: string) {
 	const stored = deps.getStoredSession(id);
@@ -103,6 +107,24 @@ export function registerSessionRoutes(app: FastifyInstance, deps: RemoteDeps): v
 		return next;
 	};
 
+	const deliver = async (id: string, blocks: UserContentBlock[]): Promise<void> => {
+		const { stored, live } = requireSession(deps, id);
+		if (!live) {
+			if (!stored?.sdkSessionId) {
+				throw new HttpError(409, "This session can't be resumed");
+			}
+			await resumeOnce(id);
+		}
+		deps.manager.pushUserMessage(id, blocks, { broadcast: true });
+	};
+
+	const takeQueued = (id: string, messageId: string) => {
+		requireSession(deps, id);
+		const item = deps.takeQueuedMessage(id, messageId);
+		if (!item) throw new HttpError(404, "That message already left the queue");
+		return item;
+	};
+
 	app.get("/v1/sessions", async () => ({ sessions: listSessionSummaries(deps) }));
 
 	app.get("/v1/sessions/deleted", async () => ({ sessions: listDeletedSessions(deps) }));
@@ -156,17 +178,78 @@ export function registerSessionRoutes(app: FastifyInstance, deps: RemoteDeps): v
 		{ bodyLimit: REMOTE_MESSAGE_BODY_LIMIT },
 		async (request, reply) => {
 			const body = parseBody(RemoteSendMessageBodySchema, request.body);
+			await deliver(request.params.id, messageBlocks(body));
+			return reply.code(204).send();
+		},
+	);
+
+	app.get<IdParams>("/v1/sessions/:id/queue", async (request) => {
+		requireSession(deps, request.params.id);
+		return deps.queueOf(request.params.id);
+	});
+
+	app.post<IdParams>(
+		"/v1/sessions/:id/queue",
+		{ bodyLimit: REMOTE_MESSAGE_BODY_LIMIT },
+		async (request) => {
+			const body = parseBody(RemoteSendMessageBodySchema, request.body);
 			const id = request.params.id;
-			const { stored, live } = requireSession(deps, id);
-			if (!live) {
-				if (!stored?.sdkSessionId) {
-					throw new HttpError(409, "This session can't be resumed");
-				}
-				await resumeOnce(id);
+			const { live } = requireSession(deps, id);
+			if (live?.status !== "running") {
+				throw new HttpError(409, "Claude isn't working right now. Send it instead.");
 			}
-			deps.manager.pushUserMessage(id, messageBlocks(body), {
-				broadcast: true,
+			const text = body.text.trim();
+			const queuedAt = Date.now();
+			const messageId = randomUUID();
+			const queued = deps.enqueueMessage({
+				sessionId: id,
+				id: messageId,
+				text,
+				images: body.images,
+				queuedAt,
 			});
+			if (!queued) {
+				throw new HttpError(409, "Open Ground Control on your Mac to queue messages");
+			}
+			const item: RemoteQueuedMessage = {
+				id: messageId,
+				text,
+				imageCount: body.images.length,
+				queuedAt,
+				error: null,
+			};
+			return { item };
+		},
+	);
+
+	app.delete<QueuedParams>("/v1/sessions/:id/queue/:messageId", async (request, reply) => {
+		takeQueued(request.params.id, request.params.messageId);
+		return reply.code(204).send();
+	});
+
+	app.post<QueuedParams>("/v1/sessions/:id/queue/:messageId/take", async (request) => {
+		const item = takeQueued(request.params.id, request.params.messageId);
+		const taken: RemoteTakenMessage = { text: item.text, images: item.images };
+		return taken;
+	});
+
+	app.post<QueuedParams>(
+		"/v1/sessions/:id/queue/:messageId/send",
+		async (request, reply) => {
+			const { id, messageId } = request.params;
+			const item = takeQueued(id, messageId);
+			try {
+				await deliver(id, messageBlocks({ text: item.text, images: item.images }));
+			} catch (err) {
+				deps.enqueueMessage({
+					sessionId: id,
+					id: item.id,
+					text: item.text,
+					images: item.images,
+					queuedAt: item.queuedAt,
+				});
+				throw err;
+			}
 			return reply.code(204).send();
 		},
 	);
