@@ -172,7 +172,6 @@ There is no dedicated deletion channel, so deletes arrive as `resync`. The
   - `server.ts`: the Fastify instance and the auth hook.
   - `routes/`, `events.ts`, `projection.ts`, `views.ts`, `store.ts`, `tailnet.ts`,
     `auth.ts`, `pairing.ts`, `ipc.ts`, `runtimeDeps.ts`, `types.ts`, `httpError.ts`.
-  - Tests are in `*.test.ts`, with `testDeps.ts` as their fake runtime.
 - `src/shared/remote.ts`: the contract.
 - `src/renderer/src/features/remote-access/`: the Settings panel.
 
