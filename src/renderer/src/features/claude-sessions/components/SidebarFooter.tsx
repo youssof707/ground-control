@@ -48,18 +48,8 @@ export function SidebarFooter() {
 					gap: 8,
 				}}
 			>
+				<BackgroundTasksIndicator />
 				<RateLimitMeter />
-				<div
-					style={{
-						flexShrink: 0,
-						marginLeft: "auto",
-						display: "flex",
-						justifyContent: "flex-end",
-						paddingRight: 12,
-					}}
-				>
-					<BackgroundTasksIndicator />
-				</div>
 			</div>
 		</div>
 	);
