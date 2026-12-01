@@ -87,3 +87,41 @@ struct GDivider: View {
         Rectangle().fill(Theme.Color.borderSoft).frame(height: Theme.Layout.hairline)
     }
 }
+
+struct GFlushRow: ViewModifier {
+    var accent: Color?
+    var tinted: Bool
+    var divider: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, Theme.Space.s4)
+            .padding(.vertical, 13)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background {
+                ZStack {
+                    Theme.Color.surface
+                    if let accent, tinted {
+                        accent.opacity(0.06)
+                    }
+                }
+            }
+            .overlay(alignment: .leading) {
+                if let accent {
+                    Rectangle().fill(accent).frame(width: 3)
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if divider {
+                    GDivider().padding(.leading, Theme.Space.s4)
+                }
+            }
+            .contentShape(Rectangle())
+    }
+}
+
+extension View {
+    func gFlushRow(accent: Color? = nil, tinted: Bool = false, divider: Bool) -> some View {
+        modifier(GFlushRow(accent: accent, tinted: tinted, divider: divider))
+    }
+}

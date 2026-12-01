@@ -6,77 +6,17 @@ struct SessionDetailScreen: View {
     let sessionId: String
     @State private var store = SessionsStore.shared
     @State private var permissions = PermissionsStore.shared
-    @State private var draft = ""
-    @State private var images: [PendingImage] = []
     @State private var renaming: RemoteSessionSummary?
-    @State private var composerError: String?
     @State private var actionError: String?
-    @State private var atBottom = true
-    @State private var interacting = false
-    @State private var position = ScrollPosition(edge: .bottom)
-    @State private var expanded: Set<String> = []
-    @State private var height: CGFloat = 700
-    @State private var seenRequests: Set<String> = []
-    @State private var primed = false
-    @FocusState private var focused: Bool
-    @Environment(ShellModel.self) private var shell
-
-    private static let bottomSlack: CGFloat = 80
 
     private var session: RemoteSessionSummary? { store.session(sessionId) }
-    private var items: [RemoteTranscriptItem]? { store.transcripts[sessionId] }
     private var pending: [RemotePermissionRequest] { permissions.requests(for: sessionId) }
-    private var isRemoved: Bool { store.removed.contains(sessionId) }
-
-    private enum Phase: Hashable { case loading, failed, empty, thread }
-
-    private var visible: [RemoteTranscriptItem] {
-        (items ?? []).filter { $0.kind != .unknown }
-    }
-
-    private var phase: Phase {
-        if items != nil {
-            return visible.isEmpty && session?.isRunning != true ? .empty : .thread
-        }
-        return store.transcriptErrors[sessionId] != nil ? .failed : .loading
-    }
 
     var body: some View {
         VStack(spacing: 0) {
             topBar
-            if let actionError {
-                GInlineError(actionError)
-                    .padding(.horizontal, Theme.Space.s3)
-                    .padding(.top, Theme.Space.s2)
-            }
-            if isRemoved {
-                removedState
-                    .transition(.opacity)
-            } else {
-                transcript
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .animation(Theme.Motion.overlay, value: phase)
-                    .safeAreaInset(edge: .bottom, spacing: 0) { bottomArea }
-                    .transition(.opacity)
-            }
+            SessionConversation(sessionId: sessionId, actionError: $actionError)
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-        .animation(Theme.Motion.spring, value: pending.map(\.requestId))
-        .animation(Theme.Motion.spring, value: actionError)
-        .animation(Theme.Motion.spring, value: composerError)
-        .animation(Theme.Motion.overlay, value: isRemoved)
-        .onChange(of: pending.map(\.requestId)) { _, ids in announce(ids) }
-        .task {
-            store.watch(sessionId)
-            if session == nil, !store.loaded { await store.load() }
-            await store.loadTranscript(sessionId)
-        }
-        .task {
-            if !permissions.loaded { await permissions.load() }
-            seenRequests.formUnion(pending.map(\.requestId))
-            primed = true
-        }
-        .onDisappear { store.unwatch(sessionId) }
         .gRenameSession($renaming)
     }
 
@@ -111,6 +51,101 @@ struct SessionDetailScreen: View {
             .animation(Theme.Motion.spring, value: session?.isRunning == true)
         }
     }
+}
+
+struct SessionConversation<Header: View>: View {
+    let sessionId: String
+    @Binding var actionError: String?
+    var backLabel: String
+    let header: Header
+    @State private var store = SessionsStore.shared
+    @State private var permissions = PermissionsStore.shared
+    @State private var draft = ""
+    @State private var images: [PendingImage] = []
+    @State private var composerError: String?
+    @State private var atBottom = true
+    @State private var interacting = false
+    @State private var position = ScrollPosition(edge: .bottom)
+    @State private var expanded: Set<String> = []
+    @State private var height: CGFloat = 700
+    @State private var seenRequests: Set<String> = []
+    @State private var primed = false
+    @FocusState private var focused: Bool
+    @Environment(ShellModel.self) private var shell
+
+    private static var bottomSlack: CGFloat { 80 }
+
+    init(
+        sessionId: String,
+        actionError: Binding<String?>,
+        backLabel: String = "Back to sessions",
+        @ViewBuilder header: () -> Header
+    ) {
+        self.sessionId = sessionId
+        self._actionError = actionError
+        self.backLabel = backLabel
+        self.header = header()
+    }
+
+    private var session: RemoteSessionSummary? { store.session(sessionId) }
+    private var items: [RemoteTranscriptItem]? { store.transcripts[sessionId] }
+    private var pending: [RemotePermissionRequest] { permissions.requests(for: sessionId) }
+    private var isRemoved: Bool { store.removed.contains(sessionId) }
+
+    private enum Phase: Hashable { case loading, failed, empty, thread }
+
+    private var visible: [RemoteTranscriptItem] {
+        (items ?? []).filter { $0.kind != .unknown }
+    }
+
+    private var phase: Phase {
+        if items != nil {
+            return visible.isEmpty && session?.isRunning != true ? .empty : .thread
+        }
+        return store.transcriptErrors[sessionId] != nil ? .failed : .loading
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if !focused {
+                header
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+            if let actionError {
+                GInlineError(actionError)
+                    .padding(.horizontal, Theme.Space.s3)
+                    .padding(.top, Theme.Space.s2)
+            }
+            if isRemoved {
+                removedState
+                    .transition(.opacity)
+            } else {
+                transcript
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .animation(Theme.Motion.overlay, value: phase)
+                    .safeAreaInset(edge: .bottom, spacing: 0) { bottomArea }
+                    .transition(.opacity)
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        .animation(Theme.Motion.spring, value: focused)
+        .animation(Theme.Motion.spring, value: pending.map(\.requestId))
+        .animation(Theme.Motion.spring, value: actionError)
+        .animation(Theme.Motion.spring, value: composerError)
+        .animation(Theme.Motion.overlay, value: isRemoved)
+        .onChange(of: pending.map(\.requestId)) { _, ids in announce(ids) }
+        .task {
+            store.watch(sessionId)
+            if session == nil, !store.loaded { await store.load() }
+            await store.loadTranscript(sessionId)
+        }
+        .task {
+            if !permissions.loaded { await permissions.load() }
+            seenRequests.formUnion(pending.map(\.requestId))
+            primed = true
+        }
+        .onDisappear { store.unwatch(sessionId) }
+    }
 
     private var removedState: some View {
         GEmptyState(
@@ -118,7 +153,7 @@ struct SessionDetailScreen: View {
             title: "Session deleted",
             message: "This session was deleted on your Mac."
         ) {
-            GButton("Back to sessions", icon: GSymbol.chevronLeft) { shell.back() }
+            GButton(backLabel, icon: GSymbol.chevronLeft) { shell.back() }
         }
         .frame(maxHeight: .infinity)
     }
@@ -308,6 +343,12 @@ struct SessionDetailScreen: View {
         .padding(.bottom, Theme.Space.s2)
         .background(Theme.Color.bg.ignoresSafeArea(edges: .bottom))
         .overlay(alignment: .top) { GDivider() }
+    }
+}
+
+extension SessionConversation where Header == EmptyView {
+    init(sessionId: String, actionError: Binding<String?>) {
+        self.init(sessionId: sessionId, actionError: actionError) { EmptyView() }
     }
 }
 

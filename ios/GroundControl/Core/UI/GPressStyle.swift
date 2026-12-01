@@ -29,14 +29,15 @@ struct GPressStyle: ButtonStyle {
 
 struct GRowPressStyle: ButtonStyle {
     var radius: CGFloat = Theme.Radius.card
+    var scales = true
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .overlay {
                 RoundedRectangle(cornerRadius: radius)
-                    .fill(Theme.Color.sheen.opacity(configuration.isPressed ? 0.035 : 0))
+                    .fill(Theme.Color.sheen.opacity(configuration.isPressed ? (scales ? 0.035 : 0.06) : 0))
                     .allowsHitTesting(false)
             }
-            .gPressFeel(configuration.isPressed, scale: 0.98)
+            .gPressFeel(configuration.isPressed, scale: scales ? 0.98 : 1)
     }
 }

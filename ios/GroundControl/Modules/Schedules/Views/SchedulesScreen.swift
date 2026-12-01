@@ -116,9 +116,11 @@ struct SchedulesScreen: View {
             ["s:" + section.id] + (collapsed.contains(section.id) ? [] : section.schedules.map { "r:" + $0.id })
         }
         return GRefreshableScroll(action: { await store.load() }) {
-            LazyVStack(alignment: .leading, spacing: Theme.Space.s2) {
+            LazyVStack(alignment: .leading, spacing: 0) {
                 if let error = store.error ?? actionError {
                     GInlineError(error)
+                        .padding(.horizontal, Theme.Space.s4)
+                        .padding(.bottom, Theme.Space.s3)
                 }
                 ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
                     if let group = section.group {
@@ -126,17 +128,18 @@ struct SchedulesScreen: View {
                         ScheduleGroupHeader(group: group, count: section.schedules.count, collapsed: folded) {
                             toggleGroup(section.id)
                         }
-                        .padding(.top, index > 0 ? Theme.Space.s3 : 0)
+                        .padding(.horizontal, Theme.Space.s3)
+                        .padding(.bottom, folded ? 0 : Theme.Space.s1)
+                        .padding(.top, index > 0 ? Theme.Space.s5 : 0)
                         .transition(.opacity)
                         if !folded {
-                            ForEach(section.schedules) { row($0) }
+                            rows(section.schedules)
                         }
                     } else {
-                        ForEach(section.schedules) { row($0) }
+                        rows(section.schedules)
                     }
                 }
             }
-            .padding(.horizontal, Theme.Space.s3)
             .padding(.top, Theme.Space.s3)
             .padding(.bottom, Theme.Space.s6)
             .animation(Theme.Motion.list, value: order)
@@ -144,14 +147,18 @@ struct SchedulesScreen: View {
         }
     }
 
-    private func row(_ schedule: RemoteScheduleSummary) -> some View {
+    private func rows(_ schedules: [RemoteScheduleSummary]) -> some View {
+        ForEach(schedules) { row($0, divider: $0.id != schedules.last?.id) }
+    }
+
+    private func row(_ schedule: RemoteScheduleSummary, divider: Bool) -> some View {
         Button {
             shell.push(.schedule(schedule.id))
         } label: {
-            ScheduleRow(schedule: schedule, pendingCount: pendingCount(schedule))
+            ScheduleRow(schedule: schedule, pendingCount: pendingCount(schedule), divider: divider)
         }
-        .buttonStyle(GRowPressStyle())
-        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: Theme.Radius.card))
+        .buttonStyle(GRowPressStyle(radius: 0, scales: false))
+        .contentShape(.contextMenuPreview, Rectangle())
         .contextMenu {
             if schedule.running {
                 Button(role: .destructive) {
@@ -192,7 +199,7 @@ struct SchedulesScreen: View {
                 Label("Delete", systemImage: GSymbol.trash)
             }
         }
-        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+        .transition(.opacity)
     }
 
     private func perform(_ work: @escaping () async throws -> Void) {
@@ -277,6 +284,7 @@ struct ScheduleGroupHeader: View {
 struct ScheduleRow: View {
     let schedule: RemoteScheduleSummary
     var pendingCount: Int
+    var divider = false
 
     var body: some View {
         let needsYou = pendingCount > 0
@@ -329,18 +337,11 @@ struct ScheduleRow: View {
                 }
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 13)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.Color.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.Radius.card)
-                .strokeBorder(
-                    needsYou ? Theme.Color.warnBorder : (schedule.running ? Theme.Color.okBorder : Theme.Color.border),
-                    lineWidth: Theme.Layout.hairline
-                )
+        .gFlushRow(
+            accent: needsYou ? Theme.Color.warn : (schedule.running ? Theme.Color.ok : nil),
+            tinted: needsYou,
+            divider: divider
         )
-        .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.card))
         .animation(Theme.Motion.spring, value: schedule.running)
         .animation(Theme.Motion.spring, value: schedule.enabled)
         .animation(Theme.Motion.spring, value: schedule.lastStatus)
