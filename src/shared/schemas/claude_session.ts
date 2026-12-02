@@ -203,6 +203,7 @@ export const ClaudeSessionSchema = z.object({
 	scheduleId: z.string().optional(),
 	sidequestParentId: z.string().optional(),
 	sidequestForkMessageId: z.string().optional(),
+	chimeWhenDone: z.boolean().optional(),
 });
 export type ClaudeSession = z.infer<typeof ClaudeSessionSchema>;
 

@@ -119,6 +119,7 @@ declare global {
 				entryId: string,
 			) => Promise<RestoreDeletedResult>;
 			renameSession: (sessionId: string, title: string) => Promise<void>;
+			setChimeWhenDone: (sessionId: string, on: boolean) => Promise<void>;
 			pickFolder: (opts?: { defaultPath?: string }) => Promise<string | null>;
 			revealPath: (path: string) => Promise<void>;
 			readFile: (request: FileViewRequest) => Promise<FileViewResult>;

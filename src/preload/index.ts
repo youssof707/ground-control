@@ -93,6 +93,8 @@ const claude = {
 		ipcRenderer.invoke("sessions:restoreDeleted", entryId),
 	renameSession: (sessionId: string, title: string) =>
 		ipcRenderer.invoke("session:rename", { sessionId, title }),
+	setChimeWhenDone: (sessionId: string, on: boolean) =>
+		ipcRenderer.invoke("session:setChimeWhenDone", { sessionId, on }),
 	pickFolder: (opts?: { defaultPath?: string }) =>
 		ipcRenderer.invoke("dialog:pickFolder", opts ?? {}),
 	revealPath: (path: string) => ipcRenderer.invoke("shell:revealPath", path),

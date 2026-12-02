@@ -132,6 +132,7 @@ export type SessionPatch = Partial<
 		| "scheduleId"
 		| "sidequestParentId"
 		| "sidequestForkMessageId"
+		| "chimeWhenDone"
 	>
 >;
 

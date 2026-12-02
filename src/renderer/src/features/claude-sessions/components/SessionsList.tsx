@@ -33,7 +33,6 @@ import { AddToGroupModal } from "./AddToGroupModal";
 import { BabysitBadge } from "./BabysitBadge";
 import { BabysitModal } from "./BabysitModal";
 import { useBabysitStore } from "../stores/useBabysitStore";
-import { useChimeWhenDoneStore } from "../stores/useChimeWhenDoneStore";
 import { SessionContextMenu } from "./SessionContextMenu";
 import { useDeleteSessionRequestStore } from "../stores/useDeleteSessionRequestStore";
 import { RenameGroupModal } from "./RenameGroupModal";
@@ -1342,9 +1341,7 @@ function SessionRowSidebar({
 	// chips row subscribes for itself. Primitive selector, same reason as
 	// `bgTaskCount` above.
 	const babysitting = useBabysitStore((s) => !!s.bySession[session.id]);
-	const chimeWhenDone = useChimeWhenDoneStore(
-		(s) => !!s.armed[session.id],
-	);
+	const chimeWhenDone = session.chimeWhenDone ?? false;
 	const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(
 		null,
 	);
@@ -1541,9 +1538,13 @@ function SessionRowSidebar({
 					onAddToGroup={onAddToGroup}
 					onRemoveFromGroup={onRemoveFromGroup}
 					onDelete={onDelete}
-					onToggleChime={() =>
-						useChimeWhenDoneStore.getState().toggle(session.id)
-					}
+					onToggleChime={() => {
+						const on = !chimeWhenDone;
+						useSessionsStore
+							.getState()
+							.upsertSession({ id: session.id, chimeWhenDone: on || undefined });
+						void window.claude?.setChimeWhenDone(session.id, on);
+					}}
 				/>
 			) : null}
 		</div>

@@ -558,6 +558,21 @@ export function registerSessionsHandlers(): SessionManager {
 		(e, payload: { sessionId: string; title: string }) =>
 			renameSessionById(payload.sessionId, payload.title, e.sender.id),
 	);
+	ipcMain.handle(
+		"session:setChimeWhenDone",
+		async (e, payload: { sessionId: string; on: boolean }) => {
+			const chimeWhenDone = payload.on || undefined;
+			const updated = await sessionStore.updateSession(payload.sessionId, {
+				chimeWhenDone,
+			});
+			if (!updated) throw new Error("Session not found");
+			broadcast("session:patch", {
+				sessionId: payload.sessionId,
+				chimeWhenDone,
+			});
+			broadcast("state:changed", undefined, e.sender.id);
+		},
+	);
 	async function deleteSessionById(
 		sessionId: string,
 		exceptWebContentsId?: number,
