@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useSessionsStore } from "../stores/useSessionsStore";
 import { usePermissionsStore } from "../stores/usePermissionsStore";
@@ -33,6 +33,8 @@ import { AddToGroupModal } from "./AddToGroupModal";
 import { BabysitBadge } from "./BabysitBadge";
 import { BabysitModal } from "./BabysitModal";
 import { useBabysitStore } from "../stores/useBabysitStore";
+import { useChimeWhenDoneStore } from "../stores/useChimeWhenDoneStore";
+import { SessionContextMenu } from "./SessionContextMenu";
 import { useDeleteSessionRequestStore } from "../stores/useDeleteSessionRequestStore";
 import { RenameGroupModal } from "./RenameGroupModal";
 import { SettingsModal } from "./SettingsModal";
@@ -808,7 +810,7 @@ export function SessionsList({
 
 	const removeFromGroup = async (sessionId: string) => {
 		// No confirm modal — removal is benign and self-undoable (re-add via
-		// the ⋯ menu). If this was the group's last
+		// the row's right-click menu). If this was the group's last
 		// member, main auto-deletes the group and pings all windows.
 		try {
 			await window.claude.setSessionGroup(sessionId, null);
@@ -1174,7 +1176,7 @@ export function SessionsList({
 				onClose={() => setPendingRenameGroupId(null)}
 			/>
 			{/* Self-driven: opens off `useBabysitStore.modalSessionId`, set by
-			    a row's ⋯ menu or its babysitting badge. */}
+			    a row's right-click menu or its babysitting badge. */}
 			<BabysitModal />
 			<SettingsModal />
 			<SchedulerModal />
@@ -1317,7 +1319,7 @@ function SessionRowSidebar({
 	 * names the folder, so the per-row cwd footer would be redundant. */
 	hideCwd?: boolean;
 	/** True when the row renders inside a group's section — same recessed
-	 * chassis as a cwd/worktree bucket row, plus the grouped ⋯ menu options.
+	 * chassis as a cwd/worktree bucket row, plus the grouped right-click menu options.
 	 * Also the source of truth for the menu's grouped state: a dangling
 	 * groupId renders (and behaves) as ungrouped. */
 	inGroup?: boolean;
@@ -1336,10 +1338,17 @@ function SessionRowSidebar({
 	const bgTaskCount = useLiveTasksStore(
 		(s) => s.tasks[session.id]?.length ?? 0,
 	);
-	// Babysit mode on/off — only for the ⋯ menu's label. The badge in the
+	// Babysit mode on/off — only for the right-click menu's label. The badge in the
 	// chips row subscribes for itself. Primitive selector, same reason as
 	// `bgTaskCount` above.
 	const babysitting = useBabysitStore((s) => !!s.bySession[session.id]);
+	const chimeWhenDone = useChimeWhenDoneStore(
+		(s) => !!s.armed[session.id],
+	);
+	const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(
+		null,
+	);
+	const closeMenu = useCallback(() => setMenuPos(null), []);
 	// One-shot accent wash right after this row was restored by undo. The row
 	// returns to its original recency slot, which in a long sidebar is easily
 	// off-screen or lost among neighbours — navigation proves the restore
@@ -1363,6 +1372,10 @@ function SessionRowSidebar({
 			<Link
 				to={`/sessions/${session.id}`}
 				style={{ textDecoration: "none", color: "inherit" }}
+				onContextMenu={(e) => {
+					e.preventDefault();
+					setMenuPos({ x: e.clientX, y: e.clientY });
+				}}
 			>
 				<div
 					style={{
@@ -1410,18 +1423,6 @@ function SessionRowSidebar({
 						>
 							{session.title}
 						</span>
-						<RowMenuButton
-							onDelete={onDelete}
-							onMarkUnread={() => markUnread(session.id)}
-							showMarkUnread={!unread}
-							grouped={inGroup}
-							onAddToGroup={onAddToGroup}
-							onRemoveFromGroup={onRemoveFromGroup}
-							babysitting={babysitting}
-							onBabysit={() =>
-								useBabysitStore.getState().openModal(session.id)
-							}
-						/>
 					</div>
 					<div
 						style={{
@@ -1454,9 +1455,8 @@ function SessionRowSidebar({
 								onClick={
 									status === "usage_limit"
 										? (e) => {
-										// The row is wrapped in <Link> — same
-										// swallow-propagation pattern as
-										// RowMenuButton, so retrying doesn't
+										// The row is wrapped in <Link>, so
+										// swallow propagation; retrying shouldn't
 										// also navigate.
 											e.preventDefault();
 											e.stopPropagation();
@@ -1499,6 +1499,28 @@ function SessionRowSidebar({
 					) : null}
 				</div>
 			</Link>
+			{menuPos ? (
+				<SessionContextMenu
+					title={session.title}
+					x={menuPos.x}
+					y={menuPos.y}
+					babysitting={babysitting}
+					showMarkUnread={!unread}
+					grouped={inGroup}
+					chimeWhenDone={chimeWhenDone}
+					onClose={closeMenu}
+					onBabysit={() =>
+						useBabysitStore.getState().openModal(session.id)
+					}
+					onMarkUnread={() => markUnread(session.id)}
+					onAddToGroup={onAddToGroup}
+					onRemoveFromGroup={onRemoveFromGroup}
+					onDelete={onDelete}
+					onToggleChime={() =>
+						useChimeWhenDoneStore.getState().toggle(session.id)
+					}
+				/>
+			) : null}
 		</div>
 	);
 }
@@ -2113,8 +2135,7 @@ function GroupHeaderRow({
  * Positioning: `position: fixed` at the cursor's viewport coordinates so
  * the menu escapes the sidebar's scroll container and the group box's
  * `overflow: hidden`. Dismissal: Escape or a mousedown anywhere outside
- * the menu, matching the RowMenuButton dropdown pattern already used
- * throughout the sidebar.
+ * the menu.
  */
 function GroupContextMenu({
 	x,
@@ -2584,215 +2605,6 @@ function ViewOptionsButton({
 							setOpen(false);
 							onOpenSettings();
 						}}
-					/>
-				</div>
-			) : null}
-		</div>
-	);
-}
-
-/**
- * Row-level action menu. Replaces the old bare ✕ button so the row exposes
- * more than just "delete": Babysit, Mark as unread, group membership, and
- * Delete. The mark-unread item is hidden when the row is already unread —
- * keeps the menu showing only actionable items.
- *
- * The row is wrapped in <Link>, so every click inside this menu has to
- * swallow propagation; otherwise opening the menu (or picking an item)
- * would navigate to the session. The wrapper div does this uniformly for
- * the button and every menu item.
- */
-function RowMenuButton({
-	onDelete,
-	onMarkUnread,
-	showMarkUnread,
-	grouped,
-	onAddToGroup,
-	onRemoveFromGroup,
-	babysitting,
-	onBabysit,
-}: {
-	onDelete: () => void;
-	onMarkUnread: () => void;
-	showMarkUnread: boolean;
-	grouped: boolean;
-	onAddToGroup: () => void;
-	onRemoveFromGroup: () => void;
-	/** True while this session is being babysat — only changes the label. */
-	babysitting: boolean;
-	/** Open the Babysitter modal for this session. */
-	onBabysit: () => void;
-}) {
-	const [open, setOpen] = useState(false);
-	// Viewport coordinates of the anchor point (the button's bottom-right
-	// corner) captured at open time. `null` when the menu is closed. Used
-	// with `position: fixed` on the menu so it escapes the group box's
-	// `overflow: hidden` — see the block comment on `GroupContextMenu` for
-	// the same pattern applied to the group header's right-click menu.
-	const [anchor, setAnchor] = useState<{ top: number; left: number } | null>(
-		null,
-	);
-	const ref = useRef<HTMLDivElement>(null);
-	const btnRef = useRef<HTMLButtonElement>(null);
-
-	const close = () => {
-		setOpen(false);
-		setAnchor(null);
-	};
-
-	const openMenu = () => {
-		const rect = btnRef.current?.getBoundingClientRect();
-		if (!rect) return;
-		// `top`: 4px gap below the button, matching the previous
-		// `calc(100% + 4px)` offset. `left`: pin to the button's right edge;
-		// the menu is right-aligned via `translateX(-100%)` in its style,
-		// preserving the pre-fix placement without needing to know the
-		// menu's rendered width.
-		setAnchor({ top: rect.bottom + 4, left: rect.right });
-		setOpen(true);
-	};
-
-	useEffect(() => {
-		if (!open) return;
-		const onDocClick = (e: MouseEvent) => {
-			if (ref.current && !ref.current.contains(e.target as Node)) {
-				close();
-			}
-		};
-		const onKey = (e: KeyboardEvent) => {
-			if (e.key === "Escape") close();
-		};
-		// A fixed-positioned menu doesn't track its anchor when the viewport
-		// changes, so close on scroll/resize rather than recompute. Capture
-		// phase on `scroll` catches the sidebar's inner scroller, not just
-		// window. This intentionally diverges from `GroupContextMenu` (which
-		// doesn't handle either): that menu is a transient right-click
-		// gesture, this one is a click-opened dropdown users may leave
-		// hovering while they scroll.
-		const onViewportChange = () => close();
-		document.addEventListener("mousedown", onDocClick);
-		document.addEventListener("keydown", onKey);
-		window.addEventListener("scroll", onViewportChange, true);
-		window.addEventListener("resize", onViewportChange);
-		return () => {
-			document.removeEventListener("mousedown", onDocClick);
-			document.removeEventListener("keydown", onKey);
-			window.removeEventListener("scroll", onViewportChange, true);
-			window.removeEventListener("resize", onViewportChange);
-		};
-	}, [open]);
-
-	const runAndClose = (fn: () => void) => () => {
-		close();
-		fn();
-	};
-
-	return (
-		<div
-			ref={ref}
-			onClick={(e) => {
-				// Stop the row's <Link> from navigating on any click inside.
-				e.preventDefault();
-				e.stopPropagation();
-			}}
-			style={{ position: "relative", display: "inline-flex", marginRight: -12 }}
-		>
-			<button
-				ref={btnRef}
-				type="button"
-				onClick={() => (open ? close() : openMenu())}
-				aria-haspopup="menu"
-				aria-expanded={open}
-				aria-label="More actions"
-				style={{
-					display: "inline-flex",
-					alignItems: "center",
-					justifyContent: "center",
-					width: 24,
-					height: 24,
-					border: "none",
-					background: open ? T.surfaceHi : "transparent",
-					color: open ? T.text : T.textFaint,
-					cursor: "pointer",
-					borderRadius: 4,
-					padding: 0,
-				}}
-				onMouseEnter={(e) => {
-					e.currentTarget.style.background = T.surfaceHi;
-					e.currentTarget.style.color = T.text;
-				}}
-				onMouseLeave={(e) => {
-					if (!open) {
-						e.currentTarget.style.background = "transparent";
-						e.currentTarget.style.color = T.textFaint;
-					}
-				}}
-			>
-				<svg
-					width="14"
-					height="14"
-					viewBox="0 0 14 14"
-					fill="currentColor"
-					aria-hidden
-				>
-					<circle cx="7" cy="3" r="1.3" />
-					<circle cx="7" cy="7" r="1.3" />
-					<circle cx="7" cy="11" r="1.3" />
-				</svg>
-			</button>
-			{open && anchor ? (
-				<div
-					role="menu"
-					style={{
-						// `position: fixed` at the button's viewport-space
-						// bottom-right corner lets the menu escape the group
-						// box's `overflow: hidden` (see `GroupSection`) which
-						// used to clip the last item when the row lived in a
-						// group. `translateX(-100%)` right-aligns the menu
-						// to the button without needing to know its width.
-						position: "fixed",
-						top: anchor.top,
-						left: anchor.left,
-						transform: "translateX(-100%)",
-						minWidth: 160,
-						background: T.surfaceHi,
-						border: `0.5px solid ${T.border}`,
-						borderRadius: 8,
-						padding: 4,
-						zIndex: 1000,
-						boxShadow: "0 8px 24px rgba(0,0,0,0.18)",
-					}}
-				>
-					<MenuItem
-						active={false}
-						label={babysitting ? "Babysitter" : "Babysit"}
-						onClick={runAndClose(onBabysit)}
-					/>
-					{showMarkUnread ? (
-						<MenuItem
-							active={false}
-							label="Mark as unread"
-							onClick={runAndClose(onMarkUnread)}
-						/>
-					) : null}
-					{grouped ? (
-						<MenuItem
-							active={false}
-							label="Remove from group"
-							onClick={runAndClose(onRemoveFromGroup)}
-						/>
-					) : (
-						<MenuItem
-							active={false}
-							label="Add to group"
-							onClick={runAndClose(onAddToGroup)}
-						/>
-					)}
-					<MenuItem
-						active={false}
-						label="Delete"
-						danger
-						onClick={runAndClose(onDelete)}
 					/>
 				</div>
 			) : null}
