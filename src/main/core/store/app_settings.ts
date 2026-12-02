@@ -161,3 +161,13 @@ export async function setSidequestSidebarWidth(width: number): Promise<void> {
 		await persist();
 	});
 }
+
+export async function setTerminalsListHeight(height: number): Promise<void> {
+	assertInitialized();
+	const h = Math.round(height);
+	return enqueue(async () => {
+		if (db.terminalsListHeight === h) return;
+		db = { ...db, terminalsListHeight: h };
+		await persist();
+	});
+}

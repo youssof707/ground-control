@@ -72,4 +72,11 @@ export function registerSettingsHandlers(): void {
 			broadcast("state:changed", undefined, e.sender.id);
 		},
 	);
+	ipcMain.handle(
+		"settings:setTerminalsListHeight",
+		async (e, payload: { height: number }) => {
+			await appSettings.setTerminalsListHeight(payload.height);
+			broadcast("state:changed", undefined, e.sender.id);
+		},
+	);
 }

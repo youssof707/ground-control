@@ -145,6 +145,7 @@ declare global {
 			setShowContextTokens: (on: boolean) => Promise<void>;
 			setSessionsSidebarWidth: (width: number) => Promise<void>;
 			setSidequestSidebarWidth: (width: number) => Promise<void>;
+			setTerminalsListHeight: (height: number) => Promise<void>;
 			setOnSessionDeletePrompt: (prompt?: string) => Promise<void>;
 			listPermissions: () => Promise<PermissionRequest[]>;
 			/** Every session currently being babysat, keyed by session id. */

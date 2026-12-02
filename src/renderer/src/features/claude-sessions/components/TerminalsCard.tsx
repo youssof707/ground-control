@@ -1,4 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import {
+	useEffect,
+	useRef,
+	useState,
+	type PointerEvent as ReactPointerEvent,
+} from "react";
 import { useMatch } from "react-router-dom";
 import type { TerminalInfo } from "@shared/schemas/terminals";
 import { T } from "../../../design/tokens";
@@ -22,9 +27,19 @@ import {
 	TerminalModal,
 } from "./TerminalModal";
 
-const MAX_VISIBLE_ROWS = 5;
+const DEFAULT_VISIBLE_ROWS = 5;
+const MIN_VISIBLE_ROWS = 3;
 const ROW_HEIGHT = 28;
 const ROW_GAP = 2;
+const RESIZE_HANDLE_HEIGHT = 8;
+
+function rowsHeight(rows: number): number {
+	return rows * ROW_HEIGHT + Math.max(0, rows - 1) * ROW_GAP;
+}
+
+function clamp(value: number, min: number, max: number): number {
+	return Math.min(max, Math.max(min, value));
+}
 
 const ELLIPSIS = {
 	minWidth: 0,
@@ -110,9 +125,83 @@ export function TerminalsCard() {
 
 	const openGroup = groups.find((g) => g.id === openGroupId);
 
+	const persistedHeight = useSettingsStore((s) => s.terminalsListHeight);
+	const [dragHeight, setDragHeight] = useState<number | null>(null);
+	const dragRef = useRef<{ startY: number; startHeight: number } | null>(
+		null,
+	);
+	const minHeight = rowsHeight(Math.min(MIN_VISIBLE_ROWS, groups.length));
+	const contentHeight = rowsHeight(groups.length);
+	const listHeight = clamp(
+		dragHeight ?? persistedHeight ?? rowsHeight(DEFAULT_VISIBLE_ROWS),
+		minHeight,
+		contentHeight,
+	);
+	const resizable = contentHeight > minHeight;
+
+	const onResizeStart = (e: ReactPointerEvent<HTMLDivElement>) => {
+		e.preventDefault();
+		dragRef.current = { startY: e.clientY, startHeight: listHeight };
+		e.currentTarget.setPointerCapture(e.pointerId);
+		document.body.style.userSelect = "none";
+		document.body.style.cursor = "ns-resize";
+	};
+	const onResizeMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+		const drag = dragRef.current;
+		if (!drag) return;
+		setDragHeight(
+			Math.round(
+				clamp(
+					drag.startHeight - (e.clientY - drag.startY),
+					minHeight,
+					contentHeight,
+				),
+			),
+		);
+	};
+	const onResizeEnd = (e: ReactPointerEvent<HTMLDivElement>) => {
+		if (!dragRef.current) return;
+		dragRef.current = null;
+		e.currentTarget.releasePointerCapture(e.pointerId);
+		document.body.style.userSelect = "";
+		document.body.style.cursor = "";
+		if (dragHeight !== null) {
+			useSettingsStore.getState().setTerminalsListHeight(dragHeight);
+		}
+		setDragHeight(null);
+	};
+
 	return (
 		<>
-			<div style={{ display: "flex", flexDirection: "column", gap: ROW_GAP }}>
+			<div
+				style={{
+					display: "flex",
+					flexDirection: "column",
+					gap: ROW_GAP,
+					position: "relative",
+				}}
+			>
+				{resizable ? (
+					<div
+						role="separator"
+						aria-orientation="horizontal"
+						aria-label="Resize terminals list"
+						onPointerDown={onResizeStart}
+						onPointerMove={onResizeMove}
+						onPointerUp={onResizeEnd}
+						onPointerCancel={onResizeEnd}
+						style={{
+							position: "absolute",
+							top: -6,
+							left: 0,
+							right: 0,
+							height: RESIZE_HANDLE_HEIGHT,
+							cursor: "ns-resize",
+							touchAction: "none",
+							zIndex: 1,
+						}}
+					/>
+				) : null}
 				<div
 					style={{
 						display: "flex",
@@ -199,9 +288,7 @@ export function TerminalsCard() {
 							display: "flex",
 							flexDirection: "column",
 							gap: ROW_GAP,
-							maxHeight:
-                MAX_VISIBLE_ROWS * ROW_HEIGHT +
-                (MAX_VISIBLE_ROWS - 1) * ROW_GAP,
+							maxHeight: listHeight,
 							overflowY: "auto",
 						}}
 					>
