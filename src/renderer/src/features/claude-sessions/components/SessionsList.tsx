@@ -1423,6 +1423,31 @@ function SessionRowSidebar({
 						>
 							{session.title}
 						</span>
+						{chimeWhenDone ? (
+							<svg
+								role="img"
+								aria-label="Chime when done"
+								width="12"
+								height="12"
+								viewBox="0 0 12 12"
+								fill="none"
+								style={{ flexShrink: 0, color: T.textFaint }}
+							>
+								<path
+									d="M1.5 4.5h2L6.5 2v8l-3-2.5h-2z"
+									fill="currentColor"
+									stroke="currentColor"
+									strokeWidth="1.2"
+									strokeLinejoin="round"
+								/>
+								<path
+									d="M8.5 4a2.8 2.8 0 0 1 0 4"
+									stroke="currentColor"
+									strokeWidth="1.4"
+									strokeLinecap="round"
+								/>
+							</svg>
+						) : null}
 					</div>
 					<div
 						style={{
