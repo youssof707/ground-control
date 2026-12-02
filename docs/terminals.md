@@ -19,8 +19,9 @@ window.
   that pane (second click needed while alive). Typing `exit` in a pane removes it too. Delete in the header and the
   row `×` delete the whole group.
 - Rows are sorted by last use, most recent on top. A group counts as used when it is
-  created, split, opened from its row, or gets input: typing in any pane, or Start, Stop
-  or restart (row or pane card), or Load Config running its commands. The order survives
+  created or split, or when a command is sent to it: pressing Enter in any pane, Start or
+  restart (row or pane card), or Load Config running its commands. Opening or clicking a
+  row, focusing a pane, typing without Enter, and Stop never move it. The order survives
   a restart (see below). While the pointer is over the rows, or a row's Start / Stop is
   still in flight, the order is frozen so rows never move under the pointer; the new order
   applies once the pointer leaves the list (rows added meanwhile go at the bottom).

@@ -78,10 +78,7 @@ export const useTerminalsStore = create<State>((set, get) => ({
 			focusId: created.id,
 		}));
 	},
-	open: (groupId) => {
-		window.claude.markTerminalGroupUsed(groupId);
-		set({ openGroupId: groupId, focusId: null });
-	},
+	open: (groupId) => set({ openGroupId: groupId, focusId: null }),
 	setFocus: (id) => set({ focusId: id }),
 	close: () => set({ openGroupId: null, focusId: null }),
 	kill: async (id) => {

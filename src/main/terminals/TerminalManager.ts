@@ -264,10 +264,10 @@ export class TerminalManager {
 		entry.lastLine.input(data);
 		this.recordCommand(entry, data);
 		entry.pty.write(data);
-		this.markGroupUsed(entry.info.groupId);
+		if (data.includes("\r")) this.markGroupUsed(entry.info.groupId);
 	}
 
-	markGroupUsed(groupId: string): void {
+	private markGroupUsed(groupId: string): void {
 		const group = this.groupEntries(groupId);
 		const mostRecent = this.list().reduce<TerminalInfo | undefined>(
 			(latest, info) =>
@@ -324,7 +324,6 @@ export class TerminalManager {
 		if (!isAlive(entry) || entry.info.status !== "running") return;
 		entry.stopSent = true;
 		entry.pty.write("\x03");
-		this.markGroupUsed(entry.info.groupId);
 	}
 
 	private rerunEntry(entry: TerminalEntry): void {
