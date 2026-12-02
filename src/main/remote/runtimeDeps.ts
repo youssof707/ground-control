@@ -21,6 +21,7 @@ import {
 	SESSION_HOLD_QUEUE_CHANNEL,
 	type QueueCancelPayload,
 	type QueueEnqueuePayload,
+	type QueueReorderPayload,
 } from "../../shared/remote";
 import { addBroadcastTap, broadcast, getPrimary } from "../windows";
 import { machineName } from "./pairing";
@@ -30,6 +31,7 @@ import {
 	onQueueChange,
 	queuedItem,
 	queueView,
+	reorderMirror,
 } from "./queueMirror";
 import type { RemoteDeps } from "./types";
 
@@ -123,6 +125,15 @@ export function buildRemoteDeps(runtime: SessionsRuntime): RemoteDeps {
 			} satisfies QueueCancelPayload);
 			dropFromMirror(sessionId, messageId);
 			return item;
+		},
+		reorderQueue: (sessionId, ids) => {
+			const win = getPrimary();
+			if (!win || !reorderMirror(sessionId, ids)) return false;
+			win.webContents.send(QUEUE_IPC.reorder, {
+				sessionId,
+				ids,
+			} satisfies QueueReorderPayload);
+			return true;
 		},
 		appVersion: () => app.getVersion(),
 		machineName,

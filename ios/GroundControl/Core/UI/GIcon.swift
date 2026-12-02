@@ -18,6 +18,8 @@ enum GSymbol {
     static let play = "play.fill"
     static let send = "arrow.up"
     static let arrowDown = "arrow.down"
+    static let arrowLeft = "arrow.left"
+    static let arrowRight = "arrow.right"
     static let copy = "doc.on.doc"
     static let refresh = "arrow.clockwise"
     static let sessions = "bubble.left.and.text.bubble.right"

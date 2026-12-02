@@ -140,6 +140,20 @@ final class SessionsStore {
         dropQueued(sessionId, messageId: messageId)
     }
 
+    func reorderQueued(_ sessionId: String, ids: [String]) async throws {
+        guard var current = queues[sessionId] else { return }
+        let before = current
+        let rank = Dictionary(ids.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        current.items.sort { (rank[$0.id] ?? .max) < (rank[$1.id] ?? .max) }
+        queues[sessionId] = current
+        do {
+            queues[sessionId] = try await SessionsRepository.reorderQueue(sessionId, ids: ids)
+        } catch {
+            if queues[sessionId] == current { queues[sessionId] = before }
+            throw error
+        }
+    }
+
     private func dropQueued(_ sessionId: String, messageId: String) {
         guard var current = queues[sessionId] else { return }
         current.items.removeAll { $0.id == messageId }

@@ -8,6 +8,7 @@ struct SessionDetailScreen: View {
     @State private var renaming: RemoteSessionSummary?
     @State private var babysitting: RemoteSessionSummary?
     @State private var actionError: String?
+    @State private var showingTasks = false
 
     private var session: RemoteSessionSummary? { store.session(sessionId) }
     private var pending: [RemotePermissionRequest] { permissions.requests(for: sessionId) }
@@ -16,6 +17,7 @@ struct SessionDetailScreen: View {
     var body: some View {
         VStack(spacing: 0) {
             topBar
+            SessionGitBar(sessionId: sessionId)
             statusRow
             SessionConversation(sessionId: sessionId, actionError: $actionError)
         }
@@ -69,6 +71,18 @@ struct SessionDetailScreen: View {
                     .accessibilityLabel("Edit babysitter")
                     .transition(.opacity.combined(with: .scale(scale: 0.8)))
                 }
+                if session.liveTasks > 0 {
+                    Button {
+                        showingTasks = true
+                    } label: {
+                        GPill(session.liveTasks == 1 ? "1 task" : "\(session.liveTasks) tasks", tone: .tasks, dot: true)
+                            .contentTransition(.numericText(value: Double(session.liveTasks)))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(GPressStyle(pressedOpacity: 0.6))
+                    .accessibilityLabel("Show background tasks")
+                    .transition(.opacity.combined(with: .scale(scale: 0.8)))
+                }
             }
             Spacer(minLength: 0)
         }
@@ -78,6 +92,10 @@ struct SessionDetailScreen: View {
         .background(Theme.Color.bg)
         .overlay(alignment: .bottom) { GDivider() }
         .animation(Theme.Motion.spring, value: session?.isBabysat == true)
+        .animation(Theme.Motion.spring, value: session?.liveTasks ?? 0)
+        .gSheet(isPresented: $showingTasks, title: "Background tasks") { _ in
+            BackgroundTasksSheet(sessionId: sessionId, liveCount: session?.liveTasks ?? 0)
+        }
     }
 }
 
@@ -100,6 +118,7 @@ struct SessionConversation<Header: View>: View {
     @State private var atBottom = true
     @State private var scrollPhase: ScrollPhase = .idle
     @State private var settled = false
+    @State private var lastEdge: ThreadEdge?
     @State private var position = ScrollPosition(edge: .bottom)
     @State private var expanded: Set<String> = []
     @State private var height: CGFloat = 700
@@ -325,18 +344,32 @@ struct SessionConversation<Header: View>: View {
         .defaultScrollAnchor(.bottom, for: .alignment)
         .defaultScrollAnchor(atBottom ? .bottom : nil, for: .sizeChanges)
         .scrollDismissesKeyboard(.interactively)
-        .onScrollPhaseChange { _, phase, context in
+        .onScrollPhaseChange { old, phase, context in
             scrollPhase = phase
-            if phase == .idle, settled {
-                atBottom = ThreadEdge(context.geometry).distance <= Self.bottomSlack
+            guard phase == .idle else { return }
+            let edge = ThreadEdge(context.geometry)
+            if edge.overscrolled {
+                position.scrollTo(y: edge.maxOffset)
+                return
             }
+            guard settled else { return }
+            if old == .animating, atBottom {
+                if abs(edge.distance) > 0.5 { position.scrollTo(y: edge.maxOffset) }
+                return
+            }
+            atBottom = edge.distance <= Self.bottomSlack
         }
         .onScrollGeometryChange(for: ThreadEdge.self) { ThreadEdge($0) } action: { old, new in
+            lastEdge = new
+            if new.overscrolled, !Self.userDriven(scrollPhase) {
+                position.scrollTo(y: new.maxOffset)
+                return
+            }
             if Self.userDriven(scrollPhase) {
                 atBottom = new.distance <= Self.bottomSlack
                 return
             }
-            guard atBottom, scrollPhase != .animating, new.distance > 0.5 else { return }
+            guard atBottom, scrollPhase != .animating, abs(new.distance) > 0.5 else { return }
             if new.inset > old.inset, settled {
                 withAnimation(Theme.Motion.spring) { position.scrollTo(edge: .bottom) }
             } else {
@@ -347,7 +380,9 @@ struct SessionConversation<Header: View>: View {
             await Task.yield()
             position.scrollTo(edge: .bottom)
             try? await Task.sleep(for: .milliseconds(150))
-            if atBottom { position.scrollTo(edge: .bottom) }
+            if atBottom {
+                if let lastEdge { position.scrollTo(y: lastEdge.maxOffset) } else { position.scrollTo(edge: .bottom) }
+            }
             settled = true
         }
         .overlay(alignment: .bottomTrailing) {
@@ -418,7 +453,7 @@ struct SessionConversation<Header: View>: View {
         let sent = Set(sending.map(\.id))
         withAnimation(Theme.Motion.spring) { images.removeAll { sent.contains($0.id) } }
         atBottom = true
-        withAnimation(Theme.Motion.spring) { position.scrollTo(edge: .bottom) }
+        position.scrollTo(edge: .bottom)
     }
 
     private func editQueued(_ item: RemoteQueuedMessage) async throws {
@@ -444,7 +479,7 @@ struct SessionConversation<Header: View>: View {
     private func sendQueuedNow(_ item: RemoteQueuedMessage) async throws {
         try await store.sendQueuedNow(sessionId, messageId: item.id)
         atBottom = true
-        withAnimation(Theme.Motion.spring) { position.scrollTo(edge: .bottom) }
+        position.scrollTo(edge: .bottom)
     }
 
     private var bottomArea: some View {
@@ -461,10 +496,10 @@ struct SessionConversation<Header: View>: View {
             if !queue.items.isEmpty {
                 QueuedMessagesTray(
                     queue: queue,
-                    running: running,
                     onEdit: editQueued,
                     onSendNow: sendQueuedNow,
-                    onRemove: { try await store.removeQueued(sessionId, messageId: $0.id) }
+                    onRemove: { try await store.removeQueued(sessionId, messageId: $0.id) },
+                    onReorder: { try await store.reorderQueued(sessionId, ids: $0) }
                 )
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -504,11 +539,16 @@ extension SessionConversation where Header == EmptyView {
 private struct ThreadEdge: Equatable {
     var inset: CGFloat
     var distance: CGFloat
+    var maxOffset: CGFloat
 
     init(_ geo: ScrollGeometry) {
         inset = geo.contentInsets.bottom
-        distance = geo.contentSize.height + geo.contentInsets.bottom - geo.containerSize.height - geo.contentOffset.y
+        let end = geo.contentSize.height + geo.contentInsets.bottom - geo.containerSize.height
+        distance = end - geo.contentOffset.y
+        maxOffset = max(-geo.contentInsets.top, end)
     }
+
+    var overscrolled: Bool { distance < -0.5 }
 }
 
 struct SessionComposer: View {

@@ -51,6 +51,28 @@ enum SessionsRepository {
             .requestVoid("POST", "/v1/sessions/\(sessionId.pathSegment)/queue/\(messageId.pathSegment)/send", timeout: APIClient.slowTimeout)
     }
 
+    static func reorderQueue(_ sessionId: String, ids: [String]) async throws -> RemoteSessionQueue {
+        try await APIClient.current()
+            .request("PUT", "/v1/sessions/\(sessionId.pathSegment)/queue/order", body: RemoteReorderQueueBody(ids: ids))
+    }
+
+    static func tasks(_ sessionId: String) async throws -> [RemoteBackgroundTask] {
+        let response: RemoteBackgroundTasksResponse = try await APIClient.current()
+            .request("GET", "/v1/sessions/\(sessionId.pathSegment)/tasks")
+        return response.tasks
+    }
+
+    static func git(_ sessionId: String) async throws -> RemoteSessionGit? {
+        let response: RemoteSessionGitResponse = try await APIClient.current()
+            .request("GET", "/v1/sessions/\(sessionId.pathSegment)/git")
+        return response.git
+    }
+
+    static func stopTask(_ sessionId: String, taskId: String) async throws {
+        try await APIClient.current()
+            .requestVoid("POST", "/v1/sessions/\(sessionId.pathSegment)/tasks/\(taskId.pathSegment)/stop", timeout: APIClient.slowTimeout)
+    }
+
     static func rename(_ sessionId: String, title: String) async throws {
         try await APIClient.current()
             .requestVoid("PATCH", "/v1/sessions/\(sessionId.pathSegment)", body: RemoteRenameSessionBody(title: title))

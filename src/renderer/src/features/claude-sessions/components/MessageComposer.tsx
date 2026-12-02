@@ -17,7 +17,6 @@ import {
 	applyHandoffModel,
 	applyModelForMessage,
 } from "../lib/modelSwitchActions";
-import { formatModelName } from "@shared/claude-sessions/sessionModel";
 import { buildUserBlocks, draftFromBlocks } from "../lib/composerImages";
 import { useComposerImages } from "../hooks/useComposerImages";
 import { useComposerTarget } from "../hooks/useComposerTarget";
@@ -37,6 +36,7 @@ import { PendingImageStrip } from "./PendingImageThumb";
 import type { Shortcut } from "@shared/schemas/shortcuts";
 import type { Skill } from "@shared/schemas/skills";
 import { ShortcutsMenuButton } from "./ShortcutsMenu";
+import { QueueStrip } from "./QueueStrip";
 
 type Density = "full" | "compact";
 
@@ -601,35 +601,18 @@ export function MessageComposer({
 					</div>
 				) : null}
 				{queuedMessages.length > 0 ? (
-					<div
-						className="queue-strip"
-						style={{
-							display: "flex",
-							gap: 6,
-							marginBottom: 10,
-							overflowX: "auto",
-							scrollbarWidth: "none",
-						}}
-					>
-						{queuedMessages.map((msg, i) => (
-							<QueuedMessageChip
-								key={msg.id}
-								message={msg}
-								error={
-									(queueError?.messageId
-										? queueError.messageId === msg.id
-										: i === 0)
-										? queueError?.message
-										: undefined
-								}
-								maxWidth={D.chipMaxWidth}
-								onCancel={() =>
-									useQueuedMessagesStore.getState().cancel(sessionId, msg.id)
-								}
-								onRestore={() => restoreQueuedMessage(msg)}
-							/>
-						))}
-					</div>
+					<QueueStrip
+						messages={queuedMessages}
+						error={queueError}
+						maxWidth={D.chipMaxWidth}
+						onCancel={(msg) =>
+							useQueuedMessagesStore.getState().cancel(sessionId, msg.id)
+						}
+						onRestore={restoreQueuedMessage}
+						onReorder={(ids) =>
+							useQueuedMessagesStore.getState().reorder(sessionId, ids)
+						}
+					/>
 				) : null}
 
 				<PendingImageStrip
@@ -871,152 +854,5 @@ function SendMenuItem({
 				{label}
 			</span>
 		</button>
-	);
-}
-
-/**
- * A queued pre-move, shown above the composer while its target is running
- * (or, if a flush attempt failed, until cancelled). Visually paired with the
- * Stop pill's pill/chip language (same height/radius/border) so the two read
- * as siblings describing "what's happening with this turn".
- *
- * Clicking the chip (anywhere but the × ) is the only way back in — it pulls
- * the message out of the queue and drops its text/images into the composer
- * for editing or a manual send. That matters most right after Stop, where
- * the queue is held rather than fired and would otherwise just sit there
- * with no way to reach it short of cancelling it outright.
- */
-function QueuedMessageChip({
-	message,
-	error,
-	maxWidth,
-	onCancel,
-	onRestore,
-}: {
-	message: QueuedMessage;
-	error: string | undefined;
-	maxWidth: number;
-	onCancel: () => void;
-	onRestore: () => void;
-}) {
-	const [hovered, setHovered] = useState(false);
-	const danger = !!error;
-	const label = error
-		? `Failed to send — ${error}`
-		: message.preview
-			|| `${message.imageCount} image${message.imageCount === 1 ? "" : "s"}`;
-	const modelLabel = message.switchModel
-		? message.switchModel.model
-			? formatModelName(message.switchModel.model)
-			: "Default"
-		: null;
-	return (
-		<div
-			onClick={onRestore}
-			onMouseEnter={() => setHovered(true)}
-			onMouseLeave={() => setHovered(false)}
-			style={{
-				display: "inline-flex",
-				alignItems: "center",
-				gap: 6,
-				// Chips live in a horizontal scroller — keep intrinsic width and
-				// overflow into the scroll instead of squishing to fit.
-				flexShrink: 0,
-				height: 22,
-				padding: "0 4px 0 8px",
-				borderRadius: 5,
-				// The border brightens on hover as the only affordance that this
-				// chip is interactive (click to restore) — no tooltip. Same
-				// hover border-color as the shared `.btn` class.
-				border: `0.5px solid ${
-					danger
-						? T.dangerBorder
-						: hovered
-							? "oklch(0.36 0.010 60)"
-							: T.border
-				}`,
-				background: danger ? T.dangerSoft : T.surfaceHi,
-				color: danger ? T.danger : T.textDim,
-				fontSize: 11.5,
-				cursor: "pointer",
-			}}
-		>
-			{/* Clock glyph — this message is waiting, not in flight. */}
-			<svg
-				width="10"
-				height="10"
-				viewBox="0 0 10 10"
-				fill="none"
-				aria-hidden
-				style={{ flexShrink: 0 }}
-			>
-				<circle cx="5" cy="5" r="4" stroke="currentColor" strokeWidth="1.1" />
-				<path
-					d="M5 2.6V5l1.8 1.2"
-					stroke="currentColor"
-					strokeWidth="1.1"
-					strokeLinecap="round"
-					strokeLinejoin="round"
-				/>
-			</svg>
-			<span
-				style={{
-					overflow: "hidden",
-					textOverflow: "ellipsis",
-					whiteSpace: "nowrap",
-					maxWidth,
-				}}
-			>
-				{label}
-			</span>
-			{modelLabel ? (
-				<span
-					style={{
-						flexShrink: 0,
-						fontFamily: T.mono,
-						fontSize: 10.5,
-						color: danger ? T.danger : T.textMute,
-					}}
-				>
-					{modelLabel}
-				</span>
-			) : null}
-			<button
-				type="button"
-				onClick={(e) => {
-					// Without this, the click would bubble up and also fire the
-					// chip's onClick restore handler — stop it there so cancel
-					// stays cancel.
-					e.stopPropagation();
-					onCancel();
-				}}
-				aria-label="Cancel queued message"
-				style={{
-					display: "inline-flex",
-					alignItems: "center",
-					justifyContent: "center",
-					flexShrink: 0,
-					width: 16,
-					height: 16,
-					borderRadius: "50%",
-					border: "none",
-					background: "transparent",
-					color: "inherit",
-					fontSize: 12,
-					lineHeight: 1,
-					cursor: "pointer",
-				}}
-				onMouseEnter={(e) => {
-					e.currentTarget.style.background = danger
-						? "rgba(255,255,255,0.12)"
-						: T.surface;
-				}}
-				onMouseLeave={(e) => {
-					e.currentTarget.style.background = "transparent";
-				}}
-			>
-				×
-			</button>
-		</div>
 	);
 }

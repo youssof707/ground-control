@@ -13,6 +13,7 @@ export const QUEUE_IPC = {
 	reset: "queue:reset",
 	enqueue: "queue:remoteEnqueue",
 	cancel: "queue:remoteCancel",
+	reorder: "queue:remoteReorder",
 } as const;
 export const QUEUE_CHANGED_CHANNEL = "remote:queueChanged";
 
@@ -217,6 +218,15 @@ export interface QueueCancelPayload {
 	messageId: string;
 }
 
+export interface QueueReorderPayload {
+	sessionId: string;
+	ids: string[];
+}
+
+export const RemoteReorderQueueBodySchema = z.object({
+	ids: z.array(z.string().min(1)).min(1).max(200),
+});
+
 export interface RemoteQueuedMessage {
 	id: string;
 	text: string;
@@ -228,6 +238,21 @@ export interface RemoteQueuedMessage {
 export interface RemoteSessionQueue {
 	held: boolean;
 	items: RemoteQueuedMessage[];
+}
+
+export interface RemoteSessionGit {
+	branch: string | null;
+	head: string | null;
+	changed: number;
+}
+
+export interface RemoteBackgroundTask {
+	id: string;
+	type: string | null;
+	description: string;
+	startedAt: number;
+	dueAt: number | null;
+	schedule: string | null;
 }
 
 export interface RemoteTakenMessage {

@@ -27,6 +27,7 @@ export interface RemoteDeps {
 		| "interrupt"
 		| "isSidequest"
 		| "listBackgroundTasks"
+		| "stopBackgroundTask"
 		| "setModel"
 	>;
 	broker: Pick<PermissionBroker, "listPending" | "respond">;
@@ -61,6 +62,7 @@ export interface RemoteDeps {
 	queueOf(sessionId: string): RemoteSessionQueue;
 	enqueueMessage(payload: QueueEnqueuePayload): boolean;
 	takeQueuedMessage(sessionId: string, messageId: string): QueueMirrorItem | null;
+	reorderQueue(sessionId: string, ids: string[]): boolean;
 	appVersion(): string;
 	machineName(): string;
 }

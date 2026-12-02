@@ -244,9 +244,6 @@ export function SessionContextMenu({
 			onContextMenu={(e) => e.preventDefault()}
 			onMouseLeave={() => setActive(-1)}
 		>
-			<div className="sched-ctx-head" role="presentation">
-				{title}
-			</div>
 			{actions.map((entry, i) => renderEntry(entry, i))}
 			<div className="sched-ctx-sep" role="separator" />
 			{toggles.map((entry, i) => renderEntry(entry, actions.length + i))}

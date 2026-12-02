@@ -71,6 +71,7 @@ targets:
           RESOURCES="/Applications/InjectionNext.app/Contents/Resources"
           if [ "$CONFIGURATION" = "Debug" ] && [ -n "$EXPANDED_CODE_SIGN_IDENTITY" ] && [ -f "$RESOURCES/copy_bundle.sh" ]; then
             "$RESOURCES/copy_bundle.sh"
+            rm -rf "$CODESIGNING_FOLDER_PATH"/Frameworks/_Testing_*.framework
           fi
     dependencies:
       - package: Markdown

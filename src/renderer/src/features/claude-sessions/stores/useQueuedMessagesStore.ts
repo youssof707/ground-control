@@ -52,6 +52,7 @@ interface State {
 	/** Push a message back at the head — used to undo a failed flush. */
 	unshift: (sessionId: string, msg: QueuedMessage) => void;
 	cancel: (sessionId: string, messageId: string) => void;
+	reorder: (sessionId: string, ids: string[]) => void;
 	clearSession: (sessionId: string) => void;
 	/** Re-key a session's queue + error onto a different id — see moveDraft. */
 	moveSession: (fromSessionId: string, toSessionId: string) => void;
@@ -123,6 +124,24 @@ export const useQueuedMessagesStore = create<State>((set, get) => ({
 					next.length > 0
 						? { ...s.queuesBySession, [sessionId]: next }
 						: withoutKey(s.queuesBySession, sessionId),
+			};
+		}),
+
+	reorder: (sessionId, ids) =>
+		set((s) => {
+			const existing = s.queuesBySession[sessionId];
+			if (!existing) return s;
+			const byId = new Map(existing.map((m) => [m.id, m]));
+			const ordered = ids.flatMap((id) => {
+				const msg = byId.get(id);
+				if (!msg) return [];
+				byId.delete(id);
+				return [msg];
+			});
+			const next = [...ordered, ...byId.values()];
+			if (next.every((m, i) => m === existing[i])) return s;
+			return {
+				queuesBySession: { ...s.queuesBySession, [sessionId]: next },
 			};
 		}),
 

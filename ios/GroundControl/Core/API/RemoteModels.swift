@@ -446,6 +446,43 @@ struct RemoteSessionQueue: Codable, Hashable, Sendable {
     static let empty = RemoteSessionQueue(held: false, items: [])
 }
 
+struct RemoteBackgroundTask: Codable, Identifiable, Hashable, Sendable {
+    let id: String
+    let type: String?
+    let description: String
+    let startedAt: Double
+    let dueAt: Double?
+    let schedule: String?
+
+    var isScheduled: Bool { type == "wakeup" || type == "cron" }
+
+    var kind: String {
+        guard let type else { return "task" }
+        if type == "wakeup" { return "wakeup" }
+        if type == "cron" { return "loop" }
+        if type == "detached_process" { return "detached" }
+        let lower = type.lowercased()
+        if lower.contains("bash") || lower.contains("shell") { return "shell" }
+        if lower.contains("agent") { return "agent" }
+        if lower.contains("workflow") { return "workflow" }
+        return "task"
+    }
+}
+
+struct RemoteSessionGit: Codable, Hashable, Sendable {
+    let branch: String?
+    let head: String?
+    let changed: Int
+}
+
+struct RemoteSessionGitResponse: Decodable, Sendable {
+    let git: RemoteSessionGit?
+}
+
+struct RemoteBackgroundTasksResponse: Decodable, Sendable {
+    let tasks: [RemoteBackgroundTask]
+}
+
 struct RemoteQueueItemResponse: Decodable, Sendable {
     let item: RemoteQueuedMessage
 }
@@ -453,6 +490,10 @@ struct RemoteQueueItemResponse: Decodable, Sendable {
 struct RemoteTakenMessage: Decodable, Sendable {
     let text: String
     let images: [RemoteImageAttachment]
+}
+
+struct RemoteReorderQueueBody: Encodable, Sendable {
+    let ids: [String]
 }
 
 struct RemoteRenameSessionBody: Encodable, Sendable {

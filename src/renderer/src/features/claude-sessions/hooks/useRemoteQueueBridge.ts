@@ -6,6 +6,7 @@ import {
 	type QueueCancelPayload,
 	type QueueEnqueuePayload,
 	type QueueMirrorItem,
+	type QueueReorderPayload,
 	type QueueSyncPayload,
 } from "@shared/remote";
 import {
@@ -126,10 +127,16 @@ export function useRemoteQueueBridge() {
 			}
 		});
 
+		const offReorder = claude.on(QUEUE_IPC.reorder, (raw) => {
+			const { sessionId, ids } = raw as QueueReorderPayload;
+			useQueuedMessagesStore.getState().reorder(sessionId, ids);
+		});
+
 		return () => {
 			unsubscribe();
 			offEnqueue();
 			offCancel();
+			offReorder();
 		};
 	}, []);
 }

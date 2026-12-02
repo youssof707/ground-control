@@ -82,6 +82,7 @@ All JSON. Types and zod schemas live in `src/shared/remote.ts`. Errors are
 | DELETE | `/v1/sessions/:id` | | 204 |
 | PUT | `/v1/sessions/:id/babysit` | `{config: BabysitConfig \| null}` | `{session: SessionSummary}` |
 | POST | `/v1/sessions/:id/interrupt` | | 204 |
+| GET | `/v1/sessions/:id/git` | | `{git: {branch, head, changed} \| null}`, null when the checkout isn't a git repo |
 | GET | `/v1/permissions` | | `{requests: PermissionRequest[]}` |
 | POST | `/v1/permissions/:requestId` | `{behavior: "allow", answers?}` or `{behavior: "deny", message?}` | 204 |
 | GET | `/v1/workspaces` | | `{workspaces: {cwd, folderName}[]}` |

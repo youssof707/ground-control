@@ -3,15 +3,20 @@ import type { FastifyInstance } from "fastify";
 import {
 	REMOTE_MESSAGE_BODY_LIMIT,
 	RemoteRenameSessionBodySchema,
+	RemoteReorderQueueBodySchema,
 	RemoteSendMessageBodySchema,
 	RemoteSetSessionBabysitBodySchema,
 	RemoteSetSessionModelBodySchema,
 	RemoteStartSessionBodySchema,
+	type RemoteBackgroundTask,
 	type RemoteModelRow,
 	type RemoteQueuedMessage,
 	type RemoteSendMessageBody,
+	type RemoteSessionGit,
 	type RemoteTakenMessage,
 } from "../../../shared/remote";
+import { resolveWorkingCheckout } from "../../sessions/SessionManager";
+import { scanCheckout } from "../../sourceControl/scan";
 import type {
 	ClaudeSession,
 	UserContentBlock,
@@ -35,6 +40,7 @@ const LATE_START_MS = 120_000;
 type IdParams = { Params: { id: string } };
 type ModelsQuery = { Params: { id: string }; Querystring: { current?: string } };
 type QueuedParams = { Params: { id: string; messageId: string } };
+type TaskParams = { Params: { id: string; taskId: string } };
 
 function requireSession(deps: RemoteDeps, id: string) {
 	const stored = deps.getStoredSession(id);
@@ -233,6 +239,16 @@ export function registerSessionRoutes(app: FastifyInstance, deps: RemoteDeps): v
 		},
 	);
 
+	app.put<IdParams>("/v1/sessions/:id/queue/order", async (request) => {
+		const body = parseBody(RemoteReorderQueueBodySchema, request.body);
+		const id = request.params.id;
+		requireSession(deps, id);
+		if (!deps.reorderQueue(id, body.ids)) {
+			throw new HttpError(409, "The queue changed. Try again.");
+		}
+		return deps.queueOf(id);
+	});
+
 	app.delete<QueuedParams>("/v1/sessions/:id/queue/:messageId", async (request, reply) => {
 		takeQueued(request.params.id, request.params.messageId);
 		return reply.code(204).send();
@@ -321,6 +337,38 @@ export function registerSessionRoutes(app: FastifyInstance, deps: RemoteDeps): v
 		} else {
 			await deps.manager.setModel(id, model);
 		}
+		return reply.code(204).send();
+	});
+
+	app.get<IdParams>("/v1/sessions/:id/tasks", async (request) => {
+		requireSession(deps, request.params.id);
+		const tasks: RemoteBackgroundTask[] = deps.manager
+			.listBackgroundTasks(request.params.id)
+			.map((task) => ({
+				id: task.id,
+				type: task.type ?? null,
+				description: task.description,
+				startedAt: task.startedAt,
+				dueAt: task.dueAt ?? null,
+				schedule: task.schedule ?? null,
+			}));
+		return { tasks };
+	});
+
+	app.get<IdParams>("/v1/sessions/:id/git", async (request) => {
+		const { stored, live } = requireSession(deps, request.params.id);
+		const row = live ?? stored;
+		if (!row) return { git: null };
+		const scan = await scanCheckout(resolveWorkingCheckout(row), { cap: 0 });
+		const git: RemoteSessionGit | null = scan.ok
+			? { branch: scan.header.branch, head: scan.header.head, changed: scan.changed }
+			: null;
+		return { git };
+	});
+
+	app.post<TaskParams>("/v1/sessions/:id/tasks/:taskId/stop", async (request, reply) => {
+		requireSession(deps, request.params.id);
+		await deps.manager.stopBackgroundTask(request.params.id, request.params.taskId);
 		return reply.code(204).send();
 	});
 

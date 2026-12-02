@@ -60,6 +60,17 @@ export function dropFromMirror(sessionId: string, messageId: string): void {
 	notify(sessionId);
 }
 
+export function reorderMirror(sessionId: string, ids: string[]): boolean {
+	const queue = queues.get(sessionId);
+	if (!queue || ids.length !== queue.items.length) return false;
+	const byId = new Map(queue.items.map((item) => [item.id, item]));
+	const items = ids.map((id) => byId.get(id));
+	if (items.some((item) => !item) || new Set(ids).size !== ids.length) return false;
+	queues.set(sessionId, { ...queue, items: items as QueueMirrorItem[] });
+	notify(sessionId);
+	return true;
+}
+
 export function addToMirror(sessionId: string, item: QueueMirrorItem): void {
 	const queue = queues.get(sessionId) ?? { held: false, items: [] };
 	if (queue.items.some((existing) => existing.id === item.id)) return;

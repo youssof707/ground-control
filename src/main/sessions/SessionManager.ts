@@ -272,7 +272,7 @@ function resolveEffectiveCwd(session: {
 	return homedir();
 }
 
-function resolveWorkingCheckout(session: {
+export function resolveWorkingCheckout(session: {
 	cwd: string;
 	worktreeId?: string;
 	activeCheckout?: string;
