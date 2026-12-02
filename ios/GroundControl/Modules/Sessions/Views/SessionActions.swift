@@ -7,6 +7,7 @@ struct RenameSessionModal: View {
     @State private var title: String
     @State private var error: String?
     @State private var saving = false
+    @State private var selection: TextSelection?
     @FocusState private var focused: Bool
 
     init(session: RemoteSessionSummary, onClose: @escaping () -> Void) {
@@ -32,7 +33,7 @@ struct RenameSessionModal: View {
             }
         } content: {
             VStack(alignment: .leading, spacing: Theme.Space.s3) {
-                TextField("", text: $title, prompt: Text("Session name").foregroundStyle(Theme.Color.textFaint))
+                TextField("", text: $title, selection: $selection, prompt: Text("Session name").foregroundStyle(Theme.Color.textFaint))
                     .textFieldStyle(.plain)
                     .font(Theme.Font.input)
                     .foregroundStyle(Theme.Color.text)
@@ -53,6 +54,7 @@ struct RenameSessionModal: View {
         .task {
             try? await Task.sleep(for: .milliseconds(250))
             focused = true
+            selection = TextSelection(range: title.startIndex..<title.endIndex)
         }
         .enableInjection()
     }
