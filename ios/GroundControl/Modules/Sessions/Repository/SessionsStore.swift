@@ -283,6 +283,10 @@ final class SessionsStore {
     }
 
     private static func sorted(_ list: [RemoteSessionSummary]) -> [RemoteSessionSummary] {
-        list.sorted { $0.updatedAt > $1.updatedAt }
+        list.sorted { a, b in
+            let ka = a.createdAt ?? a.updatedAt
+            let kb = b.createdAt ?? b.updatedAt
+            return ka != kb ? ka > kb : a.id > b.id
+        }
     }
 }

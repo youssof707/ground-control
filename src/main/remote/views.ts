@@ -93,7 +93,7 @@ export function listSessionSummaries(deps: RemoteDeps): RemoteSessionSummary[] {
 		const summary = sessionSummary(deps, stored.id, {}, counts);
 		if (summary) out.push(summary);
 	}
-	return out.sort((a, b) => b.updatedAt - a.updatedAt);
+	return out.sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id));
 }
 
 export function listPermissions(deps: RemoteDeps): RemotePermissionRequest[] {

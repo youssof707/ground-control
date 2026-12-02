@@ -52,7 +52,7 @@ final class SchedulesStore {
         _ = await (defaults, models)
     }
 
-    private func loadDefaults() async {
+    func loadDefaults() async {
         guard let next = try? await SchedulesRepository.defaults() else { return }
         defaults = next
     }

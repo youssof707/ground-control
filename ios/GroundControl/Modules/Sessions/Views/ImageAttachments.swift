@@ -93,9 +93,12 @@ struct ImageAttachMenu: View {
                 .foregroundStyle(intake.remaining == 0 ? Theme.Color.textFaint : Theme.Color.textDim)
                 .frame(width: 32, height: 32)
                 .contentShape(Circle())
+        } primaryAction: {
+            pickingPhotos = true
         }
         .disabled(intake.remaining == 0)
         .accessibilityLabel("Attach images")
+        .accessibilityHint("Opens your photos. Touch and hold for files or paste.")
         .photosPicker(
             isPresented: $pickingPhotos,
             selection: $photoSelection,

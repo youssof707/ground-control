@@ -4,43 +4,20 @@ import SwiftUI
 struct QueuedMessagesTray: View {
     let queue: RemoteSessionQueue
     let running: Bool
-    let compact: Bool
     let onEdit: (RemoteQueuedMessage) async throws -> Void
     let onSendNow: (RemoteQueuedMessage) async throws -> Void
     let onRemove: (RemoteQueuedMessage) async throws -> Void
     @State private var busy: Set<String> = []
     @State private var error: String?
 
-    private static let rowHeight: CGFloat = 40
-    private static let rowGap: CGFloat = 6
-
-    private var maxListHeight: CGFloat {
-        let rows: CGFloat = compact ? 1 : 2
-        return (rows + 0.5) * Self.rowHeight + rows * Self.rowGap
-    }
+    private static let cardHeight: CGFloat = 40
+    private static let cardGap: CGFloat = 8
 
     @ObserveInjection var inject
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s2) {
+        VStack(alignment: .leading, spacing: Theme.Space.s1 + 2) {
             header
-            GFitScroll(maxHeight: maxListHeight) {
-                VStack(spacing: Self.rowGap) {
-                    ForEach(Array(queue.items.enumerated()), id: \.element.id) { index, item in
-                        QueuedMessageRow(
-                            item: item,
-                            position: index + 1,
-                            busy: busy.contains(item.id),
-                            onEdit: { perform(item, onEdit) },
-                            onSendNow: { perform(item, onSendNow) },
-                            onRemove: { perform(item, onRemove, haptic: GHaptics.soft) }
-                        )
-                        .transition(.asymmetric(
-                            insertion: .opacity.combined(with: .move(edge: .bottom)),
-                            removal: .opacity.combined(with: .scale(scale: 0.96))
-                        ))
-                    }
-                }
-            }
+            strip
             if let error {
                 GInlineError(error)
             }
@@ -51,6 +28,41 @@ struct QueuedMessagesTray: View {
             busy.formIntersection(ids)
         }
         .enableInjection()
+    }
+
+    private var strip: some View {
+        let single = queue.items.count == 1
+        return ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: Self.cardGap) {
+                    ForEach(Array(queue.items.enumerated()), id: \.element.id) { index, item in
+                        QueuedMessageCard(
+                            item: item,
+                            position: index + 1,
+                            busy: busy.contains(item.id),
+                            onEdit: { perform(item, onEdit) },
+                            onSendNow: { perform(item, onSendNow) },
+                            onRemove: { perform(item, onRemove, haptic: GHaptics.soft) }
+                        )
+                        .containerRelativeFrame(.horizontal) { width, _ in
+                            single ? width : min(240, width * 0.72)
+                        }
+                        .id(item.id)
+                        .transition(.opacity.combined(with: .scale(scale: 0.92)))
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .scrollIndicators(.hidden)
+            .scrollClipDisabled()
+            .scrollTargetBehavior(.viewAligned)
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            .frame(height: Self.cardHeight)
+            .onChange(of: queue.items.count) { old, new in
+                guard new > old, let last = queue.items.last?.id else { return }
+                withAnimation(Theme.Motion.spring) { proxy.scrollTo(last, anchor: .trailing) }
+            }
+        }
     }
 
     private var header: some View {
@@ -102,7 +114,7 @@ struct QueuedMessagesTray: View {
     }
 }
 
-private struct QueuedMessageRow: View {
+private struct QueuedMessageCard: View {
     let item: RemoteQueuedMessage
     let position: Int
     let busy: Bool
@@ -122,18 +134,18 @@ private struct QueuedMessageRow: View {
     @ObserveInjection var inject
     var body: some View {
         Group {
-            let shape = RoundedRectangle(cornerRadius: Theme.Radius.button)
+            let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
             HStack(spacing: 0) {
                 Button(action: onEdit) {
                     content
                 }
-                .buttonStyle(GRowPressStyle(radius: Theme.Radius.button, scales: false))
+                .buttonStyle(GRowPressStyle(radius: Theme.Radius.card, scales: false))
                 .disabled(busy)
                 .accessibilityLabel("Queued message \(position): \(preview)")
                 .accessibilityHint("Moves it back into the message box")
                 removeButton
             }
-            .background(item.failed ? Theme.Color.dangerSoft : Theme.Color.surfaceLow, in: shape)
+            .background(item.failed ? Theme.Color.dangerSoft : Theme.Color.surface, in: shape)
             .overlay(shape.strokeBorder(item.failed ? Theme.Color.dangerBorder : Theme.Color.border, lineWidth: Theme.Layout.hairline))
             .clipShape(shape)
             .contentShape(.contextMenuPreview, shape)
@@ -156,52 +168,43 @@ private struct QueuedMessageRow: View {
     }
 
     private var content: some View {
-        HStack(spacing: 10) {
-            Text("\(position)")
-                .font(Theme.Font.mono(10.5, .semibold))
-                .foregroundStyle(item.failed ? Theme.Color.danger : Theme.Color.textFaint)
-                .frame(minWidth: 10)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(preview)
-                    .font(Theme.Font.make(.md))
-                    .foregroundStyle(item.failed ? Theme.Color.danger : Theme.Color.text)
-                    .lineLimit(1)
-                if let error = item.error {
-                    Text("Couldn't send: \(error)")
-                        .font(Theme.Font.make(.xs))
-                        .foregroundStyle(Theme.Color.danger.opacity(0.85))
-                        .lineLimit(1)
-                }
-            }
-            Spacer(minLength: 0)
+        HStack(spacing: 8) {
+            Text(item.failed ? "Couldn't send: \(preview)" : preview)
+                .font(Theme.Font.make(.md))
+                .foregroundStyle(item.failed ? Theme.Color.danger : Theme.Color.text)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: .infinity, alignment: .leading)
             if item.imageCount > 0, !item.text.isEmpty {
                 HStack(spacing: 3) {
-                    GIcon(GSymbol.photo, size: 9.5)
+                    GIcon(GSymbol.photo, size: 9)
                     Text("\(item.imageCount)")
-                        .font(Theme.Font.mono(10.5, .medium))
+                        .font(Theme.Font.mono(10, .medium))
                 }
                 .foregroundStyle(Theme.Color.textMute)
                 .accessibilityLabel(item.imageCount == 1 ? "1 image" : "\(item.imageCount) images")
             }
         }
         .padding(.leading, Theme.Space.s3)
-        .padding(.trailing, Theme.Space.s1)
-        .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
 
     private var removeButton: some View {
         Button(action: onRemove) {
             ZStack {
+                Circle()
+                    .fill(item.failed ? Theme.Color.dangerSoft : Theme.Color.surfaceHi)
+                    .frame(width: 20, height: 20)
                 if busy {
-                    GSpinner(size: 12)
+                    GSpinner(size: 10)
                         .foregroundStyle(Theme.Color.textMute)
                 } else {
-                    GIcon(GSymbol.xmark, size: 10, weight: .bold)
+                    GIcon(GSymbol.xmark, size: 8, weight: .bold)
                         .foregroundStyle(item.failed ? Theme.Color.danger : Theme.Color.textMute)
                 }
             }
-            .frame(width: 40, height: 40)
+            .frame(width: 36, height: 40)
             .contentShape(Rectangle())
         }
         .buttonStyle(GPressStyle())
