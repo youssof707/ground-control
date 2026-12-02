@@ -128,6 +128,8 @@ const claude = {
 		ipcRenderer.invoke("settings:setSessionsSidebarWidth", { width }),
 	setSidequestSidebarWidth: (width: number) =>
 		ipcRenderer.invoke("settings:setSidequestSidebarWidth", { width }),
+	setTerminalsListHeight: (height: number) =>
+		ipcRenderer.invoke("settings:setTerminalsListHeight", { height }),
 	setOnSessionDeletePrompt: (prompt?: string) =>
 		ipcRenderer.invoke("settings:setOnSessionDeletePrompt", { prompt }),
 	listPermissions: () => ipcRenderer.invoke("permissions:list"),

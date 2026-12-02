@@ -24,6 +24,10 @@ window.
   a restart (see below). While the pointer is over the rows, or a row's Start / Stop is
   still in flight, the order is frozen so rows never move under the pointer; the new order
   applies once the pointer leaves the list (rows added meanwhile go at the bottom).
+- The row list shows 5 rows by default and scrolls past that. Dragging the card's top
+  edge (no visible line, only the `ns-resize` cursor) sets its height, from 3 rows (or all
+  rows when there are fewer) up to every row. The height persists as `terminalsListHeight`
+  in `app_settings.json`.
 - A row shows the group's dot, name, terminal count (when more than 1), and the most
   recent output line from any of its terminals. The dot is red if any terminal crashed,
   else green if any is running, else gray. Clicking the row reopens the modal with each

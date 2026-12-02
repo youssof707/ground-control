@@ -25,6 +25,7 @@ interface State {
 	showContextTokens?: boolean;
 	sessionsSidebarWidth?: number;
 	sidequestSidebarWidth?: number;
+	terminalsListHeight?: number;
 	onSessionDeletePrompt?: string;
 	hydrate: (settings: AppSettingsFile) => void;
 	setLastUsedWorkspace: (cwd: string) => void;
@@ -35,6 +36,7 @@ interface State {
 	setShowContextTokens: (on: boolean) => void;
 	setSessionsSidebarWidth: (width: number) => void;
 	setSidequestSidebarWidth: (width: number) => void;
+	setTerminalsListHeight: (height: number) => void;
 	setOnSessionDeletePrompt: (prompt: string) => void;
 }
 
@@ -54,6 +56,7 @@ export const useSettingsStore = create<State>((set, get) => ({
 			showContextTokens: settings.showContextTokens,
 			sessionsSidebarWidth: settings.sessionsSidebarWidth,
 			sidequestSidebarWidth: settings.sidequestSidebarWidth,
+			terminalsListHeight: settings.terminalsListHeight,
 			onSessionDeletePrompt: settings.onSessionDeletePrompt,
 		}),
 	setLastUsedWorkspace: (cwd) => {
@@ -103,6 +106,12 @@ export const useSettingsStore = create<State>((set, get) => ({
 		if (get().sidequestSidebarWidth === width) return;
 		void window.claude?.setSidequestSidebarWidth(width);
 		set({ sidequestSidebarWidth: width });
+	},
+	setTerminalsListHeight: (height) => {
+		const h = Math.round(height);
+		if (get().terminalsListHeight === h) return;
+		void window.claude?.setTerminalsListHeight(h);
+		set({ terminalsListHeight: h });
 	},
 	setOnSessionDeletePrompt: (prompt) => {
 		const next = prompt.trim().length > 0 ? prompt : undefined;

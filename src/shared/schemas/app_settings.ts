@@ -12,7 +12,7 @@ import { z } from "zod";
  * floats like `500.2734375` to disk. Preprocess rounds any incoming number
  * before the int check, so legacy files still load cleanly.
  */
-const sidebarWidth = (min: number, max: number) =>
+const roundedPixels = (min: number, max: number) =>
 	z
 		.preprocess(
 			(v) => (typeof v === "number" ? Math.round(v) : v),
@@ -58,8 +58,9 @@ export const AppSettingsFileSchema = z.object({
 	autoBabysitNewSessions: z.boolean().optional().catch(undefined),
 	showIoTokens: z.boolean().optional().catch(undefined),
 	showContextTokens: z.boolean().optional().catch(undefined),
-	sessionsSidebarWidth: sidebarWidth(200, 800),
-	sidequestSidebarWidth: sidebarWidth(280, 900),
+	sessionsSidebarWidth: roundedPixels(200, 800),
+	sidequestSidebarWidth: roundedPixels(280, 900),
+	terminalsListHeight: roundedPixels(28, 10000).catch(undefined),
 	onSessionDeletePrompt: z.string().optional().catch(undefined),
 });
 export type AppSettingsFile = z.infer<typeof AppSettingsFileSchema>;
