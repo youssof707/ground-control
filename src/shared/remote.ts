@@ -44,6 +44,7 @@ export const RemoteSessionSummarySchema = z.object({
 	modelPending: z.boolean(),
 	contextTokens: z.number().nullable(),
 	usage: z.object({ input: z.number(), output: z.number() }).nullable(),
+	createdAt: z.number(),
 	updatedAt: z.number(),
 	pendingPermissions: z.number(),
 	backgroundTasks: z.number(),

@@ -244,6 +244,7 @@ export function summarizeSession(
 		modelPending: displayed.pending,
 		contextTokens: session.contextTokens ?? null,
 		usage: usageTotal(usage) > 0 ? usage : null,
+		createdAt: session.createdAt,
 		updatedAt: Math.max(lastTs ?? 0, session.finishedAt ?? 0, session.createdAt),
 		pendingPermissions,
 		backgroundTasks,

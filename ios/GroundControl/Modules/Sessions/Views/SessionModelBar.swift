@@ -19,8 +19,7 @@ struct SessionModelBar: View {
                 .layoutPriority(1)
             Spacer(minLength: 0)
             ViewThatFits(in: .horizontal) {
-                stats(full: true)
-                stats(full: false)
+                stats
                 Color.clear.frame(width: 0, height: 0)
             }
         }
@@ -76,26 +75,11 @@ struct SessionModelBar: View {
     }
 
     @ViewBuilder
-    private func stats(full: Bool) -> some View {
-        let usage = full || session.contextTokens == nil ? session.usage : nil
-        let context = session.contextTokens
-        if usage != nil || context != nil {
-            HStack(spacing: 10) {
-                if let usage {
-                    stat("In", usage.input)
-                    stat("Out", usage.output)
-                }
-                if let context {
-                    if usage != nil {
-                        Rectangle()
-                            .fill(Theme.Color.border)
-                            .frame(width: Theme.Layout.hairline, height: 11)
-                    }
-                    stat("Context", context)
-                }
-            }
-            .fixedSize()
-            .accessibilityElement(children: .combine)
+    private var stats: some View {
+        if let context = session.contextTokens {
+            stat("Context", context)
+                .fixedSize()
+                .accessibilityElement(children: .combine)
         }
     }
 

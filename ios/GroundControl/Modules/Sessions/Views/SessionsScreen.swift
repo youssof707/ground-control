@@ -45,6 +45,7 @@ struct SessionsScreen: View {
             .task {
                 if !store.loaded { await store.load() }
                 if !permissions.loaded { await permissions.load() }
+                if SchedulesStore.shared.defaults == nil { await SchedulesStore.shared.loadDefaults() }
             }
             .gSheet(isPresented: $newOpen, title: "New session", fullHeight: true) { dismiss in
                 NewSessionSheet(initialCwd: newCwd) { session in
@@ -290,11 +291,22 @@ struct SessionRow: View {
         .animation(Theme.Motion.spring, value: needsYou)
         .animation(Theme.Motion.spring, value: session.status)
         .animation(Theme.Motion.spring, value: session.liveTasks)
+        .animation(Theme.Motion.spring, value: session.isBabysat)
         .enableInjection()
     }
 
-    @ViewBuilder
     private var pills: some View {
+        HStack(spacing: 6) {
+            statusPill
+            if session.isBabysat {
+                GPill("Babysitting", tone: .babysit, icon: GSymbol.babysit)
+                    .transition(.opacity.combined(with: .scale(scale: 0.85)))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var statusPill: some View {
         if needsYou {
             GPill(waitingLabel, tone: .warn, dot: true)
                 .transition(.opacity.combined(with: .scale(scale: 0.85)))
@@ -313,7 +325,7 @@ struct SessionRow: View {
     }
 
     private var hasPill: Bool {
-        needsYou || session.isRunning || session.status == .errored || session.status == .usageLimit || session.liveTasks > 0
+        needsYou || session.isRunning || session.status == .errored || session.status == .usageLimit || session.liveTasks > 0 || session.isBabysat
     }
 
     private var waitingLabel: String {

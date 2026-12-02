@@ -81,6 +81,12 @@ struct SessionDetailScreen: View {
     }
 }
 
+@MainActor
+enum ComposerDraftMemory {
+    static var text: [String: String] = [:]
+    static var images: [String: [PendingImage]] = [:]
+}
+
 struct SessionConversation<Header: View>: View {
     let sessionId: String
     @Binding var actionError: String?
@@ -120,6 +126,8 @@ struct SessionConversation<Header: View>: View {
         self._actionError = actionError
         self.backLabel = backLabel
         self.header = header()
+        self._draft = State(initialValue: ComposerDraftMemory.text[sessionId] ?? "")
+        self._images = State(initialValue: ComposerDraftMemory.images[sessionId] ?? [])
     }
 
     private var session: RemoteSessionSummary? { store.session(sessionId) }
@@ -173,6 +181,8 @@ struct SessionConversation<Header: View>: View {
         .animation(Theme.Motion.spring, value: queue.items.isEmpty)
         .animation(Theme.Motion.overlay, value: isRemoved)
         .onChange(of: pending.map(\.requestId)) { _, ids in announce(ids) }
+        .onChange(of: draft) { _, text in ComposerDraftMemory.text[sessionId] = text.isEmpty ? nil : text }
+        .onChange(of: images.map(\.id)) { ComposerDraftMemory.images[sessionId] = images.isEmpty ? nil : images }
         .task {
             store.watch(sessionId)
             if session == nil, !store.loaded { await store.load() }
@@ -452,7 +462,6 @@ struct SessionConversation<Header: View>: View {
                 QueuedMessagesTray(
                     queue: queue,
                     running: running,
-                    compact: focused || !pending.isEmpty,
                     onEdit: editQueued,
                     onSendNow: sendQueuedNow,
                     onRemove: { try await store.removeQueued(sessionId, messageId: $0.id) }

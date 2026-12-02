@@ -192,7 +192,11 @@ struct BabysitSheet: View {
     init(session: RemoteSessionSummary, onClose: @escaping () -> Void) {
         self.session = session
         self.onClose = onClose
-        _draft = State(initialValue: BabysitDraft(config: session.babysit ?? .empty))
+        _draft = State(initialValue: Self.initialDraft(session))
+    }
+
+    private static func initialDraft(_ session: RemoteSessionSummary) -> BabysitDraft {
+        BabysitDraft(config: session.babysit ?? SchedulesStore.shared.defaults?.defaultBabysit ?? .empty)
     }
 
     private var active: Bool { session.isBabysat }
@@ -227,6 +231,12 @@ struct BabysitSheet: View {
             }
         }
         .animation(Theme.Motion.spring, value: error)
+        .task {
+            guard SchedulesStore.shared.defaults == nil else { return }
+            let untouched = draft == Self.initialDraft(session)
+            await SchedulesStore.shared.loadDefaults()
+            if untouched { draft = Self.initialDraft(session) }
+        }
         .enableInjection()
     }
 

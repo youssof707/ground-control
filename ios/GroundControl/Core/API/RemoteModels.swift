@@ -68,6 +68,7 @@ struct RemoteSessionSummary: Codable, Identifiable, Hashable, Sendable {
     let modelPending: Bool?
     let contextTokens: Double?
     let usage: RemoteSessionUsage?
+    let createdAt: Double?
     let updatedAt: Double
     let pendingPermissions: Int
     let backgroundTasks: Int?
