@@ -1,8 +1,18 @@
-import { useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { BRANCH_PREFETCH_MAX_AGE_MS, refreshBranches } from "./branchCache";
+import { CommitModal } from "./CommitModal";
 import { compactCount, plural } from "./format";
+import { ScmContextMenu } from "./ScmContextMenu";
 import { SyncArrow, syncState } from "./syncState";
-import { branchSwitchKey, isHardFailure, runSync, stopAutoFix, useSourceControlStore } from "./useSourceControlStore";
+import {
+	branchSwitchKey,
+	commitStaged,
+	isHardFailure,
+	runSync,
+	stopAutoFix,
+	useSourceControlStore,
+} from "./useSourceControlStore";
 
 export function FilesIcon({ size = 12 }: { size?: number }) {
 	return (
@@ -86,6 +96,23 @@ export function SourceControlWidget({
 	const seenSwitch = useSourceControlStore((s) => (sessionId ? s.seenBranchSwitch[sessionId] : undefined));
 	const markBranchSwitchSeen = useSourceControlStore((s) => s.markBranchSwitchSeen);
 	const liveBranch = summary?.branch ?? null;
+	const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+	const [commitOpen, setCommitOpen] = useState(false);
+	const closeMenu = useCallback(() => setMenu(null), []);
+	const cancelCommit = useCallback(() => setCommitOpen(false), []);
+	const confirmCommit = useCallback(
+		(message: string) => {
+			setCommitOpen(false);
+			if (!checkout) return;
+			void commitStaged(checkout, message, true).then((ok) => {
+				const state = useSourceControlStore.getState();
+				if (!ok && state.commits[checkout]?.error && state.modalCheckout === null) {
+					state.openModal(checkout, sessionId ?? composerId);
+				}
+			});
+		},
+		[checkout, sessionId, composerId],
+	);
 
 	useEffect(() => {
 		if (!sessionId || !summary) return;
@@ -127,6 +154,8 @@ export function SourceControlWidget({
 	const branchLabel = `${worktreeName ? `Worktree ${worktreeName}, branch` : "Branch"} ${branchText}${
 		stale ? `, changed since your last message (was ${lastUserMessageBranch})` : ""
 	}${sessionId ? ". Open branches" : ""}`;
+	const changedCount = summary?.changed ?? 0;
+	const canCommitAll = changedCount > 0 && !committing;
 	const changesLabel = `${changes.text}${linked > 0 ? `, ${plural(linked, "worktree", "worktrees")}` : ""}. Open source control`;
 
 	return (
@@ -152,6 +181,10 @@ export function SourceControlWidget({
 							className="repo-card-sync-btn is-combined"
 							disabled={busy !== null || committing}
 							onClick={() => void runSync(checkout, { pull: showPull, push: showPush }, sessionId)}
+							onContextMenu={(e) => {
+								e.preventDefault();
+								setMenu({ x: e.clientX, y: e.clientY });
+							}}
 							aria-label={syncLabel}
 						>
 							{showPull ? (
@@ -223,6 +256,24 @@ export function SourceControlWidget({
 					</button>
 				</div>
 			) : null}
+			{menu
+				? createPortal(
+					<ScmContextMenu
+						x={menu.x}
+						y={menu.y}
+						items={[{ label: "Commit All", run: () => setCommitOpen(true) }]}
+						disabled={!canCommitAll}
+						onClose={closeMenu}
+					/>,
+					document.body,
+				)
+				: null}
+			{commitOpen
+				? createPortal(
+					<CommitModal all count={changedCount} onConfirm={confirmCommit} onCancel={cancelCommit} />,
+					document.body,
+				)
+				: null}
 		</div>
 	);
 }
