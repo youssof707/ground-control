@@ -1,3 +1,4 @@
+import Inject
 import SwiftUI
 import UIKit
 
@@ -32,12 +33,16 @@ struct GFieldLabel: View {
         self.text = text
     }
 
+    @ObserveInjection var inject
     var body: some View {
-        if let text {
-            Text(text)
-                .font(Theme.Font.make(.sm, .medium))
-                .foregroundStyle(Theme.Color.textDim)
+        Group {
+            if let text {
+                Text(text)
+                    .font(Theme.Font.make(.sm, .medium))
+                    .foregroundStyle(Theme.Color.textDim)
+            }
         }
+        .enableInjection()
     }
 }
 
@@ -78,6 +83,7 @@ struct GTextField: View {
         self.onSubmit = onSubmit
     }
 
+    @ObserveInjection var inject
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             GFieldLabel(label)
@@ -96,6 +102,7 @@ struct GTextField: View {
                 .contentShape(Rectangle())
                 .onTapGesture { focused = true }
         }
+        .enableInjection()
     }
 }
 
@@ -124,6 +131,7 @@ struct GTextArea: View {
         self.invalid = invalid
     }
 
+    @ObserveInjection var inject
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             GFieldLabel(label)
@@ -141,5 +149,6 @@ struct GTextArea: View {
                 .contentShape(Rectangle())
                 .onTapGesture { focused = true }
         }
+        .enableInjection()
     }
 }

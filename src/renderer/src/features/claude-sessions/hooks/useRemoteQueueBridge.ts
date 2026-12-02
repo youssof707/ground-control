@@ -109,6 +109,9 @@ export function useRemoteQueueBridge() {
 				preview: payload.text,
 				imageCount: payload.images.length,
 				queuedAt: payload.queuedAt,
+				switchModel: payload.switchModel
+					? { model: payload.switchModel.model ?? undefined }
+					: undefined,
 			});
 			store.setError(payload.sessionId, null);
 		});

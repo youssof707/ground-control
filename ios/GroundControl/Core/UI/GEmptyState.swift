@@ -1,3 +1,4 @@
+import Inject
 import SwiftUI
 
 struct GEmptyState<Actions: View>: View {
@@ -15,6 +16,7 @@ struct GEmptyState<Actions: View>: View {
         self.actions = actions()
     }
 
+    @ObserveInjection var inject
     var body: some View {
         VStack(spacing: Theme.Space.s3) {
             GIcon(icon, size: 18, weight: .medium)
@@ -44,6 +46,7 @@ struct GEmptyState<Actions: View>: View {
         .frame(maxWidth: 320)
         .padding(.horizontal, Theme.Space.s6)
         .frame(maxWidth: .infinity)
+        .enableInjection()
     }
 }
 
@@ -56,6 +59,7 @@ extension GEmptyState where Actions == EmptyView {
 struct GLoadingState: View {
     var label: String?
 
+    @ObserveInjection var inject
     var body: some View {
         VStack(spacing: Theme.Space.s3) {
             GSpinner(size: 20)
@@ -67,5 +71,6 @@ struct GLoadingState: View {
             }
         }
         .frame(maxWidth: .infinity)
+        .enableInjection()
     }
 }

@@ -1,3 +1,4 @@
+import Inject
 import SwiftUI
 import Observation
 
@@ -87,6 +88,7 @@ struct GOverlayLayer: View {
         removal: AnyTransition.opacity.animation(Theme.Motion.fast)
     )
 
+    @ObserveInjection var inject
     var body: some View {
         ZStack {
             ForEach(Array(controller.items.enumerated()), id: \.element.id) { index, item in
@@ -109,6 +111,7 @@ struct GOverlayLayer: View {
         .environment(controller)
         .animation(Theme.Motion.overlay, value: controller.items.map(\.id))
         .allowsHitTesting(!controller.items.isEmpty)
+        .enableInjection()
     }
 }
 

@@ -1,3 +1,4 @@
+import Inject
 import SwiftUI
 
 struct RenameSessionModal: View {
@@ -22,6 +23,7 @@ struct RenameSessionModal: View {
         trimmed == session.displayTitle
     }
 
+    @ObserveInjection var inject
     var body: some View {
         GModal(title: "Rename session", onClose: onClose) {
             HStack(spacing: Theme.Space.s2) {
@@ -52,6 +54,7 @@ struct RenameSessionModal: View {
             try? await Task.sleep(for: .milliseconds(250))
             focused = true
         }
+        .enableInjection()
     }
 
     private func save() async throws {

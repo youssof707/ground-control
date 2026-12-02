@@ -1,3 +1,4 @@
+import Inject
 import SwiftUI
 
 @MainActor
@@ -8,6 +9,7 @@ enum GSheetMemory {
 struct GSheet<Content: View>: View {
     let title: String?
     let screenHeight: CGFloat
+    let fullHeight: Bool
     let onFitted: (CGFloat) -> Void
     let onClose: () -> Void
     let content: Content
@@ -22,12 +24,14 @@ struct GSheet<Content: View>: View {
         title: String? = nil,
         screenHeight: CGFloat,
         initialHeight: CGFloat,
+        fullHeight: Bool = false,
         onFitted: @escaping (CGFloat) -> Void = { _ in },
         onClose: @escaping () -> Void,
         @ViewBuilder content: () -> Content
     ) {
         self.title = title
         self.screenHeight = screenHeight
+        self.fullHeight = fullHeight
         self.onFitted = onFitted
         self.onClose = onClose
         self.content = content()
@@ -39,9 +43,10 @@ struct GSheet<Content: View>: View {
     }
 
     private var detent: PresentationDetent {
-        fits ? .height(applied) : .large
+        !fullHeight && fits ? .height(applied) : .large
     }
 
+    @ObserveInjection var inject
     var body: some View {
         VStack(spacing: 0) {
             header
@@ -70,6 +75,7 @@ struct GSheet<Content: View>: View {
         .presentationContentInteraction(.scrolls)
         .presentationDragIndicator(.visible)
         .presentationBackground(Theme.Color.win)
+        .enableInjection()
     }
 
     @ViewBuilder
@@ -92,7 +98,7 @@ struct GSheet<Content: View>: View {
     }
 
     private func fit() {
-        guard headerHeight > 0, contentHeight > 0 else { return }
+        guard !fullHeight, headerHeight > 0, contentHeight > 0 else { return }
         let target = ceil(headerHeight + contentHeight)
         guard abs(target - applied) >= 1 else {
             settled = true
@@ -115,6 +121,7 @@ struct GSheet<Content: View>: View {
 private struct GSheetPresenter<SheetContent: View>: ViewModifier {
     @Binding var isPresented: Bool
     let title: String?
+    let fullHeight: Bool
     let build: (_ dismiss: @escaping () -> Void) -> SheetContent
     @Environment(GOverlayController.self) private var overlay: GOverlayController?
     @State private var id = UUID()
@@ -140,6 +147,7 @@ private struct GSheetPresenter<SheetContent: View>: ViewModifier {
                     title: title,
                     screenHeight: screenHeight,
                     initialHeight: initialHeight,
+                    fullHeight: fullHeight,
                     onFitted: { GSheetMemory.fitted[key] = $0 },
                     onClose: close
                 ) { build(close) }
@@ -156,8 +164,9 @@ extension View {
     func gSheet<Content: View>(
         isPresented: Binding<Bool>,
         title: String? = nil,
+        fullHeight: Bool = false,
         @ViewBuilder content: @escaping (_ dismiss: @escaping () -> Void) -> Content
     ) -> some View {
-        modifier(GSheetPresenter(isPresented: isPresented, title: title, build: content))
+        modifier(GSheetPresenter(isPresented: isPresented, title: title, fullHeight: fullHeight, build: content))
     }
 }

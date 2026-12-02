@@ -61,6 +61,7 @@ export function sessionSummary(
 	id: string,
 	overlay: Partial<ClaudeSession> = {},
 	counts: Map<string, number> = pendingCounts(deps),
+	backgroundTasks?: number,
 ): RemoteSessionSummary | null {
 	const stored = deps.getStoredSession(id);
 	const live = deps.manager.getSession(id);
@@ -76,7 +77,13 @@ export function sessionSummary(
 	const placed = stored
 		? { ...merged, groupId: stored.groupId, worktreeId: stored.worktreeId ?? merged.worktreeId }
 		: merged;
-	return summarizeSession(merged, counts.get(id) ?? 0, placementOf(deps, placed));
+	return summarizeSession(
+		merged,
+		counts.get(id) ?? 0,
+		placementOf(deps, placed),
+		backgroundTasks ?? deps.manager.listBackgroundTasks(id).length,
+		deps.babysitOf(id),
+	);
 }
 
 export function listSessionSummaries(deps: RemoteDeps): RemoteSessionSummary[] {

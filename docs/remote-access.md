@@ -80,6 +80,7 @@ All JSON. Types and zod schemas live in `src/shared/remote.ts`. Errors are
 | POST | `/v1/sessions/:id/queue/:messageId/send` | | 204, removed from the queue and sent now |
 | PATCH | `/v1/sessions/:id` | `{title}` | 204 |
 | DELETE | `/v1/sessions/:id` | | 204 |
+| PUT | `/v1/sessions/:id/babysit` | `{config: BabysitConfig \| null}` | `{session: SessionSummary}` |
 | POST | `/v1/sessions/:id/interrupt` | | 204 |
 | GET | `/v1/permissions` | | `{requests: PermissionRequest[]}` |
 | POST | `/v1/permissions/:requestId` | `{behavior: "allow", answers?}` or `{behavior: "deny", message?}` | 204 |
@@ -98,7 +99,10 @@ All JSON. Types and zod schemas live in `src/shared/remote.ts`. Errors are
 | GET | `/v1/events` | | SSE stream |
 
 - `SessionSummary = {id, title, status, mode, cwd, folderName, model, updatedAt,
-  pendingPermissions, isScheduled, group, worktree}`.
+  pendingPermissions, isScheduled, group, worktree, babysit}`.
+  - `babysit` is the session's live babysitter config, or null when it isn't babysat.
+    Setting it from the phone goes through the same path as the desktop Babysitter modal
+    (`null` or an all-off config stops it), and `babysit:changed` pushes a `session` event.
   - `group` is `{id, name, color, createdAt}` or null, and `worktree` is
     `{id, name, baseDir, color}` or null. The phone uses them to bucket sessions like the
     desktop sidebar: groups win over worktrees, worktrees over folders. Folder and
@@ -146,7 +150,7 @@ All JSON. Types and zod schemas live in `src/shared/remote.ts`. Errors are
   `{id, name, color, createdAt}` or null. `/v1/schedules` returns jobs in the desktop
   modal's order (`scheduleSections` in `src/shared/scheduleGroups.ts`): ungrouped first,
   then each group newest first, each in its dragged order. The iPhone app keeps that
-  order and draws a collapsible header per group (collapse state is local to the phone).
+  order and shows each job as its own card, under a collapsible label per group (collapse state is local to the phone).
   Grouping and reordering are desktop-only.
 - `ScheduleInput = {title?, prompt, cwd, model?, kind, babysit?, alwaysShowStatus?,
   chimeOnYellow?, chimeOnRed?}`. `kind` and `babysit` use the same shapes as the stored

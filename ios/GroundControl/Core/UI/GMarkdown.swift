@@ -1,3 +1,4 @@
+import Inject
 import SwiftUI
 
 struct GMarkdown: View {
@@ -11,9 +12,11 @@ struct GMarkdown: View {
         self.color = color
     }
 
+    @ObserveInjection var inject
     var body: some View {
         GMarkdownBlocks(blocks: parsed, spacing: 12, size: size, color: color)
             .frame(maxWidth: .infinity, alignment: .leading)
+        .enableInjection()
     }
 
     private var parsed: [MDBlock] {
@@ -49,12 +52,14 @@ private struct GMarkdownBlocks: View {
     var size: CGFloat
     var color: Color
 
+    @ObserveInjection var inject
     var body: some View {
         VStack(alignment: .leading, spacing: spacing) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
                 GMarkdownBlockView(block: block, size: size, color: color)
             }
         }
+        .enableInjection()
     }
 }
 
@@ -80,50 +85,54 @@ private struct GMarkdownBlockView: View {
     let size: CGFloat
     let color: Color
 
+    @ObserveInjection var inject
     var body: some View {
-        switch block {
-        case .paragraph(let text):
-            Text(styled(text, size: size))
-                .font(Theme.Font.of(size))
-                .foregroundStyle(color)
-                .lineSpacing(size * 0.36)
+        Group {
+            switch block {
+            case .paragraph(let text):
+                Text(styled(text, size: size))
+                    .font(Theme.Font.of(size))
+                    .foregroundStyle(color)
+                    .lineSpacing(size * 0.36)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .tint(Theme.Color.accent)
+            case .heading(let level, let text):
+                Text(styled(text, size: size))
+                    .font(headingFont(level))
+                    .foregroundStyle(level >= 4 ? Theme.Color.textDim : Theme.Color.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 6)
+            case .quote(let inner):
+                HStack(alignment: .top, spacing: Theme.Space.s3) {
+                    RoundedRectangle(cornerRadius: 1).fill(Theme.Color.border).frame(width: 3)
+                    GMarkdownBlocks(blocks: inner, spacing: Theme.Space.s2, size: size, color: Theme.Color.textDim)
+                }
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .tint(Theme.Color.accent)
-        case .heading(let level, let text):
-            Text(styled(text, size: size))
-                .font(headingFont(level))
-                .foregroundStyle(level >= 4 ? Theme.Color.textDim : Theme.Color.text)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, 6)
-        case .quote(let inner):
-            HStack(alignment: .top, spacing: Theme.Space.s3) {
-                RoundedRectangle(cornerRadius: 1).fill(Theme.Color.border).frame(width: 3)
-                GMarkdownBlocks(blocks: inner, spacing: Theme.Space.s2, size: size, color: Theme.Color.textDim)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-        case .code(let language, let code):
-            GCodeBlock(language: language, code: code)
-        case .list(let ordered, let start, let items):
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(Array(items.enumerated()), id: \.offset) { index, item in
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        marker(ordered: ordered, number: start + index, item: item)
-                        GMarkdownBlocks(blocks: item.blocks, spacing: 6, size: size, color: color)
+            case .code(let language, let code):
+                GCodeBlock(language: language, code: code)
+            case .list(let ordered, let start, let items):
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(items.enumerated()), id: \.offset) { index, item in
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            marker(ordered: ordered, number: start + index, item: item)
+                            GMarkdownBlocks(blocks: item.blocks, spacing: 6, size: size, color: color)
+                        }
                     }
                 }
+            case .rule:
+                Rectangle().fill(Theme.Color.border).frame(height: Theme.Layout.hairline).padding(.vertical, 6)
+            case .table(let table):
+                GTableBlock(table: table, size: size)
+            case .html(let raw):
+                Text(raw)
+                    .font(Theme.Font.mono(12))
+                    .foregroundStyle(Theme.Color.textMute)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-        case .rule:
-            Rectangle().fill(Theme.Color.border).frame(height: Theme.Layout.hairline).padding(.vertical, 6)
-        case .table(let table):
-            GTableBlock(table: table, size: size)
-        case .html(let raw):
-            Text(raw)
-                .font(Theme.Font.mono(12))
-                .foregroundStyle(Theme.Color.textMute)
-                .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .enableInjection()
     }
 
     @ViewBuilder
@@ -166,32 +175,36 @@ struct GCodeBlock: View {
     let language: String?
     let code: String
 
+    @ObserveInjection var inject
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.button)
-        VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                Text(language?.isEmpty == false ? language! : "code")
-                    .font(Theme.Font.mono(11, .medium))
-                    .foregroundStyle(Theme.Color.textMute)
-                    .padding(.leading, Theme.Space.s3)
-                Spacer(minLength: 0)
-                GCopyIconButton(label: "Copy code", text: code)
+        Group {
+            let shape = RoundedRectangle(cornerRadius: Theme.Radius.button)
+            VStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    Text(language?.isEmpty == false ? language! : "code")
+                        .font(Theme.Font.mono(11, .medium))
+                        .foregroundStyle(Theme.Color.textMute)
+                        .padding(.leading, Theme.Space.s3)
+                    Spacer(minLength: 0)
+                    GCopyIconButton(label: "Copy code", text: code)
+                }
+                .frame(height: 30)
+                .overlay(alignment: .bottom) { GDivider() }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    Text(code)
+                        .font(Theme.Font.mono(12))
+                        .foregroundStyle(Theme.Color.text)
+                        .lineSpacing(3)
+                        .fixedSize(horizontal: true, vertical: true)
+                        .padding(Theme.Space.s3)
+                        .textSelection(.enabled)
+                }
             }
-            .frame(height: 30)
-            .overlay(alignment: .bottom) { GDivider() }
-            ScrollView(.horizontal, showsIndicators: false) {
-                Text(code)
-                    .font(Theme.Font.mono(12))
-                    .foregroundStyle(Theme.Color.text)
-                    .lineSpacing(3)
-                    .fixedSize(horizontal: true, vertical: true)
-                    .padding(Theme.Space.s3)
-                    .textSelection(.enabled)
-            }
+            .background(Theme.Color.surfaceLow, in: shape)
+            .overlay(shape.strokeBorder(Theme.Color.border, lineWidth: Theme.Layout.hairline))
+            .clipShape(shape)
         }
-        .background(Theme.Color.surfaceLow, in: shape)
-        .overlay(shape.strokeBorder(Theme.Color.border, lineWidth: Theme.Layout.hairline))
-        .clipShape(shape)
+        .enableInjection()
     }
 }
 
@@ -221,6 +234,7 @@ private struct GTableBlock: View {
             .overlay(Rectangle().strokeBorder(Theme.Color.border, lineWidth: 0.5))
     }
 
+    @ObserveInjection var inject
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
@@ -240,6 +254,7 @@ private struct GTableBlock: View {
             .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.sm))
             .overlay(RoundedRectangle(cornerRadius: Theme.Radius.sm).strokeBorder(Theme.Color.border, lineWidth: Theme.Layout.hairline))
         }
+        .enableInjection()
     }
 }
 
@@ -254,6 +269,7 @@ struct GCopyIconButton: View {
         self.text = text
     }
 
+    @ObserveInjection var inject
     var body: some View {
         Button {
             UIPasteboard.general.string = text
@@ -273,5 +289,6 @@ struct GCopyIconButton: View {
         .animation(Theme.Motion.fast, value: copied)
         .accessibilityLabel(copied ? "Copied" : label)
         .onDisappear { timer?.cancel() }
+        .enableInjection()
     }
 }

@@ -1,13 +1,11 @@
+import Inject
 import SwiftUI
 
 struct ScheduleDraft: Equatable {
     enum Cadence: Hashable { case once, every, daily, weekly }
     enum Unit: Hashable { case minutes, hours }
-    enum Gate: Hashable { case none, approve, deny }
-    enum Question: Hashable { case none, answer }
 
     static let mondayFirst = [1, 2, 3, 4, 5, 6, 0]
-    static let messageLimit = 2000
     static let minuteMs: Double = 60_000
     static let hourMs: Double = 3_600_000
 
@@ -21,12 +19,7 @@ struct ScheduleDraft: Equatable {
     var everyUnit: Unit = .minutes
     var timeOfDay = ScheduleDraft.date(minuteOfDay: 9 * 60)
     var weeklyDays: Set<Int> = [1, 3, 5]
-    var base: BabysitConfig = .empty
-    var permission: Gate = .none
-    var permissionMessage = ""
-    var question: Question = .none
-    var questionMessage = ""
-    var autoResume = false
+    var rules = BabysitDraft()
     var alwaysShowStatus = false
     var chimeOnYellow = false
     var chimeOnRed = false
@@ -34,7 +27,7 @@ struct ScheduleDraft: Equatable {
     init(defaults: RemoteScheduleDefaults?) {
         cwd = defaults?.defaultCwd ?? ""
         model = defaults?.defaultModel
-        apply(babysit: defaults?.defaultBabysit ?? .empty)
+        rules = BabysitDraft(config: defaults?.defaultBabysit ?? .empty)
     }
 
     init(schedule: RemoteScheduleSummary) {
@@ -45,7 +38,7 @@ struct ScheduleDraft: Equatable {
         alwaysShowStatus = schedule.alwaysShowStatus ?? false
         chimeOnYellow = schedule.chimeOnYellow ?? false
         chimeOnRed = schedule.chimeOnRed ?? false
-        apply(babysit: schedule.babysit ?? .empty)
+        rules = BabysitDraft(config: schedule.babysit ?? .empty)
         switch schedule.kind {
         case .once(let at):
             cadence = .once
@@ -67,24 +60,6 @@ struct ScheduleDraft: Equatable {
         }
     }
 
-    private mutating func apply(babysit config: BabysitConfig) {
-        base = config
-        switch config.permission {
-        case .none: permission = .none
-        case .approve: permission = .approve
-        case .deny(let message):
-            permission = .deny
-            permissionMessage = message
-        }
-        switch config.question {
-        case .none: question = .none
-        case .answer(let message):
-            question = .answer
-            questionMessage = message
-        }
-        autoResume = config.autoResume
-    }
-
     static func date(minuteOfDay: Int) -> Date {
         Calendar.current.date(bySettingHour: minuteOfDay / 60, minute: minuteOfDay % 60, second: 0, of: .now) ?? .now
     }
@@ -94,29 +69,14 @@ struct ScheduleDraft: Equatable {
         return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
     }
 
-    private func clean(_ message: String) -> String {
-        String(message.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.messageLimit))
-    }
-
-    var babysit: BabysitConfig {
-        var config = base
-        switch permission {
-        case .none: config.permission = .none
-        case .approve: config.permission = .approve
-        case .deny: config.permission = .deny(message: clean(permissionMessage))
-        }
-        let answer = clean(questionMessage)
-        config.question = question == .answer && !answer.isEmpty ? .answer(message: answer) : .none
-        config.autoResume = autoResume
-        return config
-    }
+    var babysit: BabysitConfig { rules.config }
 
     func validate(now: Date = .now) -> Result<RemoteScheduleInput, ScheduleDraftError> {
         let trimmedPrompt = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedPrompt.isEmpty else { return .failure(.init("Write a prompt for each run.")) }
         guard !cwd.isEmpty else { return .failure(.init("Choose a folder.")) }
-        if question == .answer, clean(questionMessage).isEmpty {
-            return .failure(.init("Write the answer the babysitter sends to questions."))
+        if let message = rules.validationError {
+            return .failure(.init(message))
         }
         let kind: ScheduleKind
         switch cadence {
@@ -170,6 +130,7 @@ struct ScheduleFormSheet: View {
         _draft = State(initialValue: editing.map(ScheduleDraft.init(schedule:)) ?? ScheduleDraft(defaults: SchedulesStore.shared.defaults))
     }
 
+    @ObserveInjection var inject
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             section("Task") {
@@ -199,8 +160,6 @@ struct ScheduleFormSheet: View {
             }
         }
         .animation(Theme.Motion.spring, value: draft.cadence)
-        .animation(Theme.Motion.spring, value: draft.permission)
-        .animation(Theme.Motion.spring, value: draft.question)
         .animation(Theme.Motion.spring, value: error)
         .task {
             async let form: Void = store.loadFormData()
@@ -215,6 +174,7 @@ struct ScheduleFormSheet: View {
             if draft.cwd.isEmpty, let first = workspaces?.first { draft.cwd = first.cwd }
         }
         .onChange(of: draft) { touched = true }
+        .enableInjection()
     }
 
     private func save() async throws {
@@ -424,90 +384,26 @@ struct ScheduleFormSheet: View {
                 .foregroundStyle(Theme.Color.textMute)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.bottom, 2)
-            ruleCard("Permission requests", armed: draft.permission != .none) {
-                GSegmented(selection: $draft.permission, options: [
-                    GOption(ScheduleDraft.Gate.none, "Do nothing"),
-                    GOption(ScheduleDraft.Gate.approve, "Approve"),
-                    GOption(ScheduleDraft.Gate.deny, "Deny"),
-                ])
-                if draft.permission == .deny {
-                    GTextArea("Deny message (optional)", text: $draft.permissionMessage, minLines: 2, maxLines: 5)
-                        .transition(.opacity.combined(with: .offset(y: -4)))
-                }
-            }
-            ruleCard("Questions", armed: draft.question != .none) {
-                GSegmented(selection: $draft.question, options: [
-                    GOption(ScheduleDraft.Question.none, "Do nothing"),
-                    GOption(ScheduleDraft.Question.answer, "Answer"),
-                ])
-                if draft.question == .answer {
-                    GTextArea("I'm not here. Use your best judgement and keep going.", text: $draft.questionMessage, minLines: 2, maxLines: 5)
-                        .transition(.opacity.combined(with: .offset(y: -4)))
-                }
-            }
-            toggleCard(
-                "Auto-resume",
-                detail: "Picks the run back up when a usage limit resets.",
-                isOn: $draft.autoResume,
-                tone: .babysit
+            BabysitRulesForm(
+                draft: $draft.rules,
+                showsPlan: false,
+                showsKeepAwake: false,
+                autoResumeDetail: "Picks the run back up when a usage limit resets."
             )
         }
     }
 
     private var statusOptions: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s2) {
-            toggleCard(
-                "Always show status",
+            OptionToggleCard(
+                title: "Always show status",
                 detail: "Keep it in the Mac sidebar even after you've read it.",
                 isOn: $draft.alwaysShowStatus,
                 tone: .accent
             )
-            toggleCard("Chime on yellow", detail: "Play a sound on your Mac when a run needs a look.", isOn: $draft.chimeOnYellow, tone: .warn)
-            toggleCard("Chime on red", detail: "Play a sound on your Mac when a run goes wrong.", isOn: $draft.chimeOnRed, tone: .danger)
+            OptionToggleCard(title: "Chime on yellow", detail: "Play a sound on your Mac when a run needs a look.", isOn: $draft.chimeOnYellow, tone: .warn)
+            OptionToggleCard(title: "Chime on red", detail: "Play a sound on your Mac when a run goes wrong.", isOn: $draft.chimeOnRed, tone: .danger)
         }
-    }
-
-    private func ruleCard<Content: View>(_ title: String, armed: Bool, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title)
-                .font(Theme.Font.make(.base, .semibold))
-                .foregroundStyle(Theme.Color.text)
-            content()
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.Color.surfaceLow, in: RoundedRectangle(cornerRadius: Theme.Radius.button + 2))
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.Radius.button + 2)
-                .strokeBorder(armed ? Theme.Color.babysitBorder : Theme.Color.borderSoft, lineWidth: Theme.Layout.hairline)
-        )
-        .animation(Theme.Motion.fast, value: armed)
-    }
-
-    private func toggleCard(_ title: String, detail: String, isOn: Binding<Bool>, tone: GTone) -> some View {
-        HStack(spacing: Theme.Space.s3) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                    .font(Theme.Font.make(.base, .semibold))
-                    .foregroundStyle(Theme.Color.text)
-                Text(detail)
-                    .font(Theme.Font.sm)
-                    .foregroundStyle(Theme.Color.textMute)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-            Toggle(title, isOn: isOn)
-                .labelsHidden()
-                .tint(tone.fg)
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.Color.surfaceLow, in: RoundedRectangle(cornerRadius: Theme.Radius.button + 2))
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.Radius.button + 2)
-                .strokeBorder(isOn.wrappedValue && tone == .babysit ? Theme.Color.babysitBorder : Theme.Color.borderSoft, lineWidth: Theme.Layout.hairline)
-        )
-        .animation(Theme.Motion.fast, value: isOn.wrappedValue)
     }
 
     private func section<Content: View>(_ title: String, tone: GTone? = nil, @ViewBuilder content: () -> Content) -> some View {
@@ -529,6 +425,7 @@ private struct WeekdayPicker: View {
     private static let letters = [1: "M", 2: "T", 3: "W", 4: "T", 5: "F", 6: "S", 0: "S"]
     private static let names = [1: "Monday", 2: "Tuesday", 3: "Wednesday", 4: "Thursday", 5: "Friday", 6: "Saturday", 0: "Sunday"]
 
+    @ObserveInjection var inject
     var body: some View {
         HStack(spacing: 6) {
             ForEach(ScheduleDraft.mondayFirst, id: \.self) { day in
@@ -553,6 +450,7 @@ private struct WeekdayPicker: View {
                 .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
             }
         }
+        .enableInjection()
     }
 }
 

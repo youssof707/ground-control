@@ -5,6 +5,7 @@ import type { Schedule, ScheduleGroup } from "../../shared/schemas/schedules";
 import type { SessionGroup } from "../../shared/schemas/session_groups";
 import type { Worktree } from "../../shared/schemas/worktrees";
 import type { DeletedSessionEntry } from "../../shared/claude-sessions/undo";
+import type { BabysitConfig } from "../../shared/claude-sessions/babysit";
 import type {
 	QueueEnqueuePayload,
 	QueueMirrorItem,
@@ -19,7 +20,14 @@ export type BroadcastTap = (channel: string, payload: unknown) => void;
 export interface RemoteDeps {
 	manager: Pick<
 		SessionManager,
-		"getSession" | "run" | "resume" | "pushUserMessage" | "interrupt" | "isSidequest"
+		| "getSession"
+		| "run"
+		| "resume"
+		| "pushUserMessage"
+		| "interrupt"
+		| "isSidequest"
+		| "listBackgroundTasks"
+		| "setModel"
 	>;
 	broker: Pick<PermissionBroker, "listPending" | "respond">;
 	listSessions(): ClaudeSessionFull[];
@@ -27,6 +35,8 @@ export interface RemoteDeps {
 	getGroup(id: string): SessionGroup | undefined;
 	getWorktree(id: string): Worktree | undefined;
 	renameSession(id: string, title: string): Promise<void>;
+	babysitOf(id: string): BabysitConfig | null;
+	setBabysit(id: string, config: BabysitConfig | null): BabysitConfig | null;
 	deleteSession(id: string): Promise<void>;
 	listDeletedSessions(): DeletedSessionEntry[];
 	restoreDeletedSession(entryId: string): Promise<ClaudeSessionFull>;
@@ -45,7 +55,7 @@ export interface RemoteDeps {
 	clearScheduleStatus(id: string): Promise<unknown>;
 	setScheduleAlwaysShow(id: string, alwaysShowStatus: boolean): Promise<unknown>;
 	scheduleDefaults(): RemoteScheduleDefaults;
-	listModels(): Promise<RemoteModel[]>;
+	listModels(sessionId?: string): Promise<RemoteModel[]>;
 	addBroadcastTap(tap: BroadcastTap): () => void;
 	holdQueuedMessages(sessionId: string): void;
 	queueOf(sessionId: string): RemoteSessionQueue;

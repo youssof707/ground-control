@@ -99,6 +99,7 @@ export interface SessionsRuntime {
 	broker: PermissionBroker;
 	runner: ScheduleRunner;
 	babysitter: Babysitter;
+	setBabysit(sessionId: string, config: BabysitConfig | null): BabysitConfig | null;
 	renameSession(sessionId: string, title: string): Promise<void>;
 	deleteSession(sessionId: string): Promise<void>;
 	restoreDeleted(entryId: string): Promise<RestoreDeletedResult>;
@@ -470,30 +471,26 @@ export function registerSessionsHandlers(): SessionManager {
 	ipcMain.handle("permissions:list", () => broker.listPending());
 	ipcMain.handle("babysit:list", () => babysitter.list());
 	ipcMain.handle("autoResume:list", () => resumer.list());
+	const setBabysit = (
+		sessionId: string,
+		config: BabysitConfig | null,
+	): BabysitConfig | null => {
+		if (!sessionStore.getSession(sessionId) || manager.isSidequest(sessionId)) {
+			throw new Error("Session not found");
+		}
+		const saved = babysitter.set(sessionId, config);
+		if (saved?.autoResume) void requestAuthorization();
+		if (saved) {
+			broker.answerPendingForSession(sessionId);
+			const sidequestId = manager.getSidequestId(sessionId);
+			if (sidequestId) broker.answerPendingForSession(sidequestId);
+		}
+		return saved;
+	};
 	ipcMain.handle(
 		"babysit:set",
-		(
-			_e,
-			payload: { sessionId: string; config: BabysitConfig | null },
-		): BabysitConfig | null => {
-			if (
-				!sessionStore.getSession(payload.sessionId) ||
-				manager.isSidequest(payload.sessionId)
-			) {
-				throw new Error("Session not found");
-			}
-			const saved = babysitter.set(payload.sessionId, payload.config);
-			if (saved?.autoResume) void requestAuthorization();
-			// Answer whatever is already on screen under the new rules —
-			// in the main thread and its sidequest — rather than leaving it
-			// stranded until the user clicks it.
-			if (saved) {
-				broker.answerPendingForSession(payload.sessionId);
-				const sidequestId = manager.getSidequestId(payload.sessionId);
-				if (sidequestId) broker.answerPendingForSession(sidequestId);
-			}
-			return saved;
-		},
+		(_e, payload: { sessionId: string; config: BabysitConfig | null }) =>
+			setBabysit(payload.sessionId, payload.config),
 	);
 	ipcMain.on("notifications:setUnreadCount", (_e, count: number) => {
 		notifications.setUnreadCount(typeof count === "number" ? count : 0);
@@ -809,6 +806,7 @@ export function registerSessionsHandlers(): SessionManager {
 		broker,
 		runner,
 		babysitter,
+		setBabysit,
 		renameSession: (sessionId, title) => renameSessionById(sessionId, title),
 		deleteSession: async (sessionId) => {
 			await deleteSessionById(sessionId, undefined, {

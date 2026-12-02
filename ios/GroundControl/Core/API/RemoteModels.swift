@@ -64,17 +64,67 @@ struct RemoteSessionSummary: Codable, Identifiable, Hashable, Sendable {
     let cwd: String
     let folderName: String
     let model: String?
+    let displayedModel: String?
+    let modelPending: Bool?
+    let contextTokens: Double?
+    let usage: RemoteSessionUsage?
     let updatedAt: Double
     let pendingPermissions: Int
+    let backgroundTasks: Int?
     let isScheduled: Bool
     var group: RemoteSessionGroup?
     var worktree: RemoteSessionWorktree?
+    var babysit: BabysitConfig?
 
     var updatedDate: Date { Date(ms: updatedAt) }
+    var isBabysat: Bool { babysit?.isArmed == true }
     var isRunning: Bool { status == .running }
+    var liveTasks: Int { backgroundTasks ?? 0 }
     var displayTitle: String {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? "Untitled session" : trimmed
+    }
+}
+
+struct RemoteSessionUsage: Codable, Hashable, Sendable {
+    let input: Double
+    let output: Double
+}
+
+struct RemoteModelChoice: Encodable, Hashable, Sendable {
+    let model: String?
+
+    private enum Keys: String, CodingKey { case model }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: Keys.self)
+        if let model { try c.encode(model, forKey: .model) } else { try c.encodeNil(forKey: .model) }
+    }
+}
+
+struct RemoteModelRow: Decodable, Identifiable, Hashable, Sendable {
+    let value: String?
+    let title: String
+    let subtitle: String?
+    let selected: Bool
+
+    var id: String { value ?? "__default__" }
+}
+
+struct RemoteModelRowsResponse: Decodable, Sendable {
+    let rows: [RemoteModelRow]
+}
+
+struct RemoteSetSessionModelBody: Encodable, Sendable {
+    let model: String?
+    let resume: Bool
+
+    private enum Keys: String, CodingKey { case model, resume }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: Keys.self)
+        if let model { try c.encode(model, forKey: .model) } else { try c.encodeNil(forKey: .model) }
+        try c.encode(resume, forKey: .resume)
     }
 }
 
@@ -298,7 +348,7 @@ struct BabysitConfig: Codable, Hashable, Sendable {
     static let empty = BabysitConfig(plan: .none, permission: .none, question: .none, keepAwake: false, autoResume: false)
 
     var isArmed: Bool {
-        permission != .none || question != .none || autoResume
+        plan != .none || permission != .none || question != .none || keepAwake || autoResume
     }
 }
 
@@ -375,6 +425,7 @@ struct RemoteImageAttachment: Codable, Hashable, Sendable {
 struct RemoteSendMessageBody: Encodable, Sendable {
     let text: String
     let images: [RemoteImageAttachment]?
+    var switchModel: RemoteModelChoice?
 }
 
 struct RemoteQueuedMessage: Codable, Identifiable, Hashable, Sendable {
@@ -405,6 +456,34 @@ struct RemoteTakenMessage: Decodable, Sendable {
 
 struct RemoteRenameSessionBody: Encodable, Sendable {
     let title: String
+}
+
+struct RemoteSetBabysitBody: Encodable, Sendable {
+    let config: BabysitConfig?
+
+    private enum Keys: String, CodingKey { case config }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: Keys.self)
+        if let config {
+            try c.encode(config, forKey: .config)
+        } else {
+            try c.encodeNil(forKey: .config)
+        }
+    }
+}
+
+struct RemotePermissionDecisionBody: Encodable, Sendable {
+    let decision: RemotePermissionDecision
+    let switchModel: RemoteModelChoice?
+
+    private enum Keys: String, CodingKey { case switchModel }
+
+    func encode(to encoder: Encoder) throws {
+        try decision.encode(to: encoder)
+        var c = encoder.container(keyedBy: Keys.self)
+        try c.encodeIfPresent(switchModel, forKey: .switchModel)
+    }
 }
 
 enum RemotePermissionDecision: Encodable, Sendable {

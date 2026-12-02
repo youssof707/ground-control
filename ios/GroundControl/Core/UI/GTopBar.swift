@@ -1,9 +1,11 @@
+import Inject
 import SwiftUI
 
 struct GTopBar<Leading: View, Trailing: View>: View {
     let title: String
     var subtitle: String?
     var onTitleTap: (() -> Void)?
+    var divider: Bool
     let leading: Leading
     let trailing: Trailing
     @Environment(\.gPushed) private var pushed
@@ -13,12 +15,14 @@ struct GTopBar<Leading: View, Trailing: View>: View {
         title: String,
         subtitle: String? = nil,
         onTitleTap: (() -> Void)? = nil,
+        divider: Bool = true,
         @ViewBuilder leading: () -> Leading,
         @ViewBuilder trailing: () -> Trailing
     ) {
         self.title = title
         self.subtitle = subtitle
         self.onTitleTap = onTitleTap
+        self.divider = divider
         self.leading = leading()
         self.trailing = trailing()
     }
@@ -27,6 +31,7 @@ struct GTopBar<Leading: View, Trailing: View>: View {
         Leading.self == EmptyView.self && pushed
     }
 
+    @ObserveInjection var inject
     var body: some View {
         HStack(spacing: Theme.Space.s2) {
             if Leading.self == EmptyView.self {
@@ -55,7 +60,10 @@ struct GTopBar<Leading: View, Trailing: View>: View {
         .frame(height: Theme.Layout.topBarHeight)
         .frame(maxWidth: .infinity)
         .background(Theme.Color.bg.ignoresSafeArea(edges: .top))
-        .overlay(alignment: .bottom) { GDivider() }
+        .overlay(alignment: .bottom) {
+            if divider { GDivider() }
+        }
+        .enableInjection()
     }
 
     @ViewBuilder
@@ -97,7 +105,20 @@ extension GTopBar where Leading == EmptyView, Trailing == EmptyView {
 }
 
 extension GTopBar where Leading == EmptyView {
-    init(title: String, subtitle: String? = nil, onTitleTap: (() -> Void)? = nil, @ViewBuilder trailing: () -> Trailing) {
-        self.init(title: title, subtitle: subtitle, onTitleTap: onTitleTap, leading: { EmptyView() }, trailing: trailing)
+    init(
+        title: String,
+        subtitle: String? = nil,
+        onTitleTap: (() -> Void)? = nil,
+        divider: Bool = true,
+        @ViewBuilder trailing: () -> Trailing
+    ) {
+        self.init(
+            title: title,
+            subtitle: subtitle,
+            onTitleTap: onTitleTap,
+            divider: divider,
+            leading: { EmptyView() },
+            trailing: trailing
+        )
     }
 }

@@ -1,3 +1,4 @@
+import Inject
 import SwiftUI
 import Observation
 
@@ -41,59 +42,63 @@ struct GConfirmModal: View {
         self.onConfirm = onConfirm
     }
 
+    @ObserveInjection var inject
     var body: some View {
-        let tone: GTone = destructive ? .danger : .accent
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.modal)
-        VStack(spacing: 0) {
-            HStack(alignment: .top, spacing: Theme.Space.s3) {
-                GIcon(icon, size: 13)
-                    .foregroundStyle(tone.fg)
-                    .frame(width: 32, height: 32)
-                    .background(tone.soft, in: RoundedRectangle(cornerRadius: Theme.Radius.button))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: Theme.Radius.button)
-                            .strokeBorder(tone.border, lineWidth: Theme.Layout.hairline)
-                    )
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(title)
-                        .font(Theme.Font.make(.lg, .semibold))
-                        .foregroundStyle(Theme.Color.text)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let message {
-                        Text(message)
-                            .font(Theme.Font.md)
-                            .foregroundStyle(Theme.Color.textDim)
-                            .lineSpacing(2)
+        Group {
+            let tone: GTone = destructive ? .danger : .accent
+            let shape = RoundedRectangle(cornerRadius: Theme.Radius.modal)
+            VStack(spacing: 0) {
+                HStack(alignment: .top, spacing: Theme.Space.s3) {
+                    GIcon(icon, size: 13)
+                        .foregroundStyle(tone.fg)
+                        .frame(width: 32, height: 32)
+                        .background(tone.soft, in: RoundedRectangle(cornerRadius: Theme.Radius.button))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: Theme.Radius.button)
+                                .strokeBorder(tone.border, lineWidth: Theme.Layout.hairline)
+                        )
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(title)
+                            .font(Theme.Font.make(.lg, .semibold))
+                            .foregroundStyle(Theme.Color.text)
                             .fixedSize(horizontal: false, vertical: true)
+                        if let message {
+                            Text(message)
+                                .font(Theme.Font.md)
+                                .foregroundStyle(Theme.Color.textDim)
+                                .lineSpacing(2)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, Theme.Space.s4)
-            .padding(.top, Theme.Space.s4)
-            if error != nil {
-                GInlineError(error)
-                    .padding(.horizontal, Theme.Space.s4)
-                    .padding(.top, Theme.Space.s3)
-            }
-            VStack(spacing: Theme.Space.s2) {
-                GButton(confirmLabel, variant: destructive ? .danger : .primary, full: true, error: $error) {
-                    flag.value = true
-                    defer { flag.value = false }
-                    try await onConfirm()
-                    onClose()
+                .padding(.horizontal, Theme.Space.s4)
+                .padding(.top, Theme.Space.s4)
+                if error != nil {
+                    GInlineError(error)
+                        .padding(.horizontal, Theme.Space.s4)
+                        .padding(.top, Theme.Space.s3)
                 }
-                GButton(cancelLabel, full: true, disabled: flag.value, action: { onClose() })
+                VStack(spacing: Theme.Space.s2) {
+                    GButton(confirmLabel, variant: destructive ? .danger : .primary, full: true, error: $error) {
+                        flag.value = true
+                        defer { flag.value = false }
+                        try await onConfirm()
+                        onClose()
+                    }
+                    GButton(cancelLabel, full: true, disabled: flag.value, action: { onClose() })
+                }
+                .padding(Theme.Space.s4)
+                .padding(.top, Theme.Space.s1)
             }
-            .padding(Theme.Space.s4)
-            .padding(.top, Theme.Space.s1)
+            .frame(maxWidth: 400)
+            .background(Theme.Color.win, in: shape)
+            .overlay(shape.strokeBorder(Theme.Color.border, lineWidth: Theme.Layout.hairline))
+            .gShadow(Theme.Shadow.lg)
+            .animation(Theme.Motion.spring, value: error)
+            .onAppear { if destructive { GHaptics.warning() } }
         }
-        .frame(maxWidth: 400)
-        .background(Theme.Color.win, in: shape)
-        .overlay(shape.strokeBorder(Theme.Color.border, lineWidth: Theme.Layout.hairline))
-        .gShadow(Theme.Shadow.lg)
-        .animation(Theme.Motion.spring, value: error)
-        .onAppear { if destructive { GHaptics.warning() } }
+        .enableInjection()
     }
 }
 

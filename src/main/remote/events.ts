@@ -40,7 +40,12 @@ function overlayOf(channel: string, payload: Record<string, unknown>): Partial<C
 	if (channel === "session:patch") {
 		if (typeof payload.title === "string") overlay.title = payload.title;
 		if (payload.mode === "plan" || payload.mode === "acceptEdits") overlay.mode = payload.mode;
-		if (typeof payload.model === "string") overlay.model = payload.model;
+		if ("model" in payload) {
+			overlay.model = typeof payload.model === "string" ? payload.model : undefined;
+		}
+		if (typeof payload.modelChangedAt === "number") overlay.modelChangedAt = payload.modelChangedAt;
+		if (typeof payload.contextTokens === "number") overlay.contextTokens = payload.contextTokens;
+		if (isRecord(payload.usage)) overlay.usage = payload.usage as ClaudeSession["usage"];
 	}
 	return overlay;
 }
@@ -60,7 +65,9 @@ function sessionEvents(
 ): RemoteEvent[] {
 	const id = sessionIdOf(channel, payload);
 	if (!id || !isRecord(payload)) return [];
-	const summary = sessionSummary(deps, id, overlayOf(channel, payload));
+	const tasks =
+		channel === "session:tasks" && Array.isArray(payload.tasks) ? payload.tasks.length : undefined;
+	const summary = sessionSummary(deps, id, overlayOf(channel, payload), undefined, tasks);
 	if (!summary) return [];
 	const events: RemoteEvent[] = [{ type: "session", session: summary }];
 	if (summary.isScheduled) {
@@ -129,6 +136,8 @@ export function translateBroadcast(
 			case "session:errored":
 			case "session:cancelled":
 			case "session:usage_limit":
+			case "session:tasks":
+			case "babysit:changed":
 				return sessionEvents(deps, channel, payload);
 			case "session:message":
 				return transcriptEvents(deps, payload, ctx);

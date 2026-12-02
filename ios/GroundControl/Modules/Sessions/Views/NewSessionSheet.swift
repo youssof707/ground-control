@@ -1,3 +1,4 @@
+import Inject
 import SwiftUI
 import Observation
 
@@ -53,6 +54,7 @@ struct NewSessionSheet: View {
             && (!prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !images.isEmpty)
     }
 
+    @ObserveInjection var inject
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             section("Workspace") { workspaces }
@@ -105,6 +107,7 @@ struct NewSessionSheet: View {
                 showAll = true
             }
         }
+        .enableInjection()
     }
 
     private var promptField: some View {

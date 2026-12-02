@@ -1,3 +1,4 @@
+import Inject
 import SwiftUI
 
 struct SessionDetailScreen: View {
@@ -5,33 +6,32 @@ struct SessionDetailScreen: View {
     @State private var store = SessionsStore.shared
     @State private var permissions = PermissionsStore.shared
     @State private var renaming: RemoteSessionSummary?
+    @State private var babysitting: RemoteSessionSummary?
     @State private var actionError: String?
 
     private var session: RemoteSessionSummary? { store.session(sessionId) }
     private var pending: [RemotePermissionRequest] { permissions.requests(for: sessionId) }
 
+    @ObserveInjection var inject
     var body: some View {
         VStack(spacing: 0) {
             topBar
+            statusRow
             SessionConversation(sessionId: sessionId, actionError: $actionError)
         }
         .gRenameSession($renaming)
+        .gBabysit($babysitting)
+        .enableInjection()
     }
 
     private var topBar: some View {
         GTopBar(
             title: session?.displayTitle ?? "Session",
             subtitle: session?.folderName,
-            onTitleTap: session.map { summary in { renaming = summary } }
+            onTitleTap: session.map { summary in { renaming = summary } },
+            divider: false
         ) {
             HStack(spacing: Theme.Space.s1) {
-                if let session {
-                    GStatusPill(
-                        status: pending.isEmpty ? session.status : .awaitingPermission,
-                        mode: session.mode,
-                        pendingToolName: pending.first?.toolName
-                    )
-                }
                 if session?.isRunning == true {
                     GIconButton(GSymbol.stop, label: "Interrupt", size: .sm, variant: .danger, error: $actionError) {
                         do {
@@ -48,6 +48,36 @@ struct SessionDetailScreen: View {
             }
             .animation(Theme.Motion.spring, value: session?.isRunning == true)
         }
+    }
+
+    private var statusRow: some View {
+        HStack(spacing: Theme.Space.s2) {
+            if let session {
+                GStatusPill(
+                    status: pending.isEmpty ? session.status : .awaitingPermission,
+                    mode: session.mode,
+                    pendingToolName: pending.first?.toolName
+                )
+                if session.isBabysat {
+                    Button {
+                        babysitting = session
+                    } label: {
+                        GPill("Babysitting", tone: .babysit, icon: GSymbol.babysit)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(GPressStyle(pressedOpacity: 0.6))
+                    .accessibilityLabel("Edit babysitter")
+                    .transition(.opacity.combined(with: .scale(scale: 0.8)))
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Theme.Space.s4)
+        .padding(.bottom, Theme.Space.s2)
+        .frame(maxWidth: .infinity)
+        .background(Theme.Color.bg)
+        .overlay(alignment: .bottom) { GDivider() }
+        .animation(Theme.Motion.spring, value: session?.isBabysat == true)
     }
 }
 
@@ -70,6 +100,8 @@ struct SessionConversation<Header: View>: View {
     @State private var seenRequests: Set<String> = []
     @State private var primed = false
     @State private var focused = false
+    @State private var models = ModelSwitchStore.shared
+    @State private var pickingModel = false
     @Environment(ShellModel.self) private var shell
 
     private static var bottomSlack: CGFloat { 80 }
@@ -110,6 +142,7 @@ struct SessionConversation<Header: View>: View {
         return store.transcriptErrors[sessionId] != nil ? .failed : .loading
     }
 
+    @ObserveInjection var inject
     var body: some View {
         VStack(spacing: 0) {
             if !focused {
@@ -152,6 +185,41 @@ struct SessionConversation<Header: View>: View {
             primed = true
         }
         .onDisappear { store.unwatch(sessionId) }
+        .gSheet(isPresented: $pickingModel, title: "Model") { dismiss in
+            ModelPickerSheet(
+                sessionId: sessionId,
+                current: RemoteModelChoice(model: session.flatMap { models.label(for: $0) }),
+                message: modelMessage
+            ) { value in
+                pickModel(value)
+                dismiss()
+            }
+        }
+        .enableInjection()
+    }
+
+    private var awaitingAnswer: Bool {
+        pending.contains(where: ModelSwitchStore.defers)
+    }
+
+    private var hasDraft: Bool {
+        !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !images.isEmpty
+    }
+
+    private var activeTurn: Bool {
+        session?.status == .running || session?.status == .awaitingPermission
+    }
+
+    private var modelMessage: String {
+        if awaitingAnswer { return "Applies once you respond to Claude. Nothing is sent until then." }
+        if hasDraft { return "Applies to your next message. The current response keeps its model." }
+        if activeTurn { return "Applies to this session only. Picking a model stops the current response and continues with it automatically." }
+        return "Applies to this session only."
+    }
+
+    private func pickModel(_ value: String?) {
+        let deferred = awaitingAnswer || hasDraft
+        models.pick(sessionId, model: value, deferred: deferred, resume: activeTurn && !deferred)
     }
 
     private var removedState: some View {
@@ -394,6 +462,11 @@ struct SessionConversation<Header: View>: View {
             if composerError != nil {
                 GInlineError(composerError)
             }
+            if let session {
+                SessionModelBar(session: session, awaitingAnswer: awaitingAnswer) {
+                    pickingModel = true
+                }
+            }
             SessionComposer(
                 text: $draft,
                 images: $images,
@@ -448,47 +521,51 @@ struct SessionComposer: View {
         text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && images.isEmpty
     }
 
+    @ObserveInjection var inject
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.card)
-        VStack(alignment: .leading, spacing: 0) {
-            if !images.isEmpty || importing > 0 {
-                ImageAttachmentStrip(images: $images, importing: importing)
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
-            }
-            ZStack(alignment: .bottom) {
-                GPasteTextView(text: $text, focused: $focused, placeholder: placeholder) { pasted in
-                    intake.add(pasted)
+        Group {
+            let shape = RoundedRectangle(cornerRadius: Theme.Radius.card)
+            VStack(alignment: .leading, spacing: 0) {
+                if !images.isEmpty || importing > 0 {
+                    ImageAttachmentStrip(images: $images, importing: importing)
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
-                .padding(EdgeInsets(top: 13, leading: 48, bottom: 13, trailing: running ? 100 : 52))
-                .frame(maxWidth: .infinity, minHeight: 48, alignment: .topLeading)
-                HStack(alignment: .bottom) {
-                    ImageAttachMenu(intake: intake)
-                    Spacer(minLength: 0)
-                    Group {
-                        if running {
-                            QueueSendButton(disabled: empty || importing > 0, onQueue: onQueue, onSendNow: onSend, error: error)
-                                .transition(.opacity.combined(with: .scale(scale: 0.85, anchor: .trailing)))
-                        } else {
-                            GIconButton(GSymbol.send, label: "Send", size: .sm, variant: .accent, disabled: empty || importing > 0, error: error) {
-                                try await onSend()
-                            }
-                            .clipShape(Circle())
-                            .transition(.opacity.combined(with: .scale(scale: 0.85, anchor: .trailing)))
-                        }
+                ZStack(alignment: .bottom) {
+                    GPasteTextView(text: $text, focused: $focused, placeholder: placeholder) { pasted in
+                        intake.add(pasted)
                     }
-                    .scaleEffect(empty ? 0.9 : 1, anchor: .trailing)
-                    .animation(Theme.Motion.spring, value: empty)
-                    .animation(Theme.Motion.spring, value: running)
+                    .padding(EdgeInsets(top: 13, leading: 48, bottom: 13, trailing: running ? 100 : 52))
+                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .topLeading)
+                    HStack(alignment: .bottom) {
+                        ImageAttachMenu(intake: intake)
+                        Spacer(minLength: 0)
+                        Group {
+                            if running {
+                                QueueSendButton(disabled: empty || importing > 0, onQueue: onQueue, onSendNow: onSend, error: error)
+                                    .transition(.opacity.combined(with: .scale(scale: 0.85, anchor: .trailing)))
+                            } else {
+                                GIconButton(GSymbol.send, label: "Send", size: .sm, variant: .accent, disabled: empty || importing > 0, error: error) {
+                                    try await onSend()
+                                }
+                                .clipShape(Circle())
+                                .transition(.opacity.combined(with: .scale(scale: 0.85, anchor: .trailing)))
+                            }
+                        }
+                        .scaleEffect(empty ? 0.9 : 1, anchor: .trailing)
+                        .animation(Theme.Motion.spring, value: empty)
+                        .animation(Theme.Motion.spring, value: running)
+                    }
+                    .padding(8)
                 }
-                .padding(8)
             }
+            .background(Theme.Color.surface, in: shape)
+            .overlay(shape.strokeBorder(focused ? Theme.Color.borderStrong : Theme.Color.border, lineWidth: Theme.Layout.hairline))
+            .contentShape(shape)
+            .onTapGesture { focused = true }
+            .animation(Theme.Motion.fast, value: focused)
+            .animation(Theme.Motion.spring, value: images.map(\.id))
+            .animation(Theme.Motion.spring, value: importing)
         }
-        .background(Theme.Color.surface, in: shape)
-        .overlay(shape.strokeBorder(focused ? Theme.Color.borderStrong : Theme.Color.border, lineWidth: Theme.Layout.hairline))
-        .contentShape(shape)
-        .onTapGesture { focused = true }
-        .animation(Theme.Motion.fast, value: focused)
-        .animation(Theme.Motion.spring, value: images.map(\.id))
-        .animation(Theme.Motion.spring, value: importing)
+        .enableInjection()
     }
 }

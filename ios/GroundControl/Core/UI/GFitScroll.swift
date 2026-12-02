@@ -1,3 +1,4 @@
+import Inject
 import SwiftUI
 
 struct GFitScroll<Content: View>: View {
@@ -12,6 +13,7 @@ struct GFitScroll<Content: View>: View {
         self.content = content
     }
 
+    @ObserveInjection var inject
     var body: some View {
         ScrollView {
             content()
@@ -22,5 +24,6 @@ struct GFitScroll<Content: View>: View {
         .scrollIndicators(indicators ? .automatic : .hidden)
         .frame(height: min(height, maxHeight))
         .opacity(height > 0 ? 1 : 0)
+        .enableInjection()
     }
 }

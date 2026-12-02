@@ -1,3 +1,4 @@
+import Inject
 import SwiftUI
 
 struct QueuedMessagesTray: View {
@@ -18,6 +19,7 @@ struct QueuedMessagesTray: View {
         return (rows + 0.5) * Self.rowHeight + rows * Self.rowGap
     }
 
+    @ObserveInjection var inject
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s2) {
             header
@@ -48,6 +50,7 @@ struct QueuedMessagesTray: View {
         .onChange(of: queue.items.map(\.id)) { _, ids in
             busy.formIntersection(ids)
         }
+        .enableInjection()
     }
 
     private var header: some View {
@@ -116,36 +119,40 @@ private struct QueuedMessageRow: View {
         return item.imageCount == 1 ? "1 image" : "\(item.imageCount) images"
     }
 
+    @ObserveInjection var inject
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.button)
-        HStack(spacing: 0) {
-            Button(action: onEdit) {
-                content
+        Group {
+            let shape = RoundedRectangle(cornerRadius: Theme.Radius.button)
+            HStack(spacing: 0) {
+                Button(action: onEdit) {
+                    content
+                }
+                .buttonStyle(GRowPressStyle(radius: Theme.Radius.button, scales: false))
+                .disabled(busy)
+                .accessibilityLabel("Queued message \(position): \(preview)")
+                .accessibilityHint("Moves it back into the message box")
+                removeButton
             }
-            .buttonStyle(GRowPressStyle(radius: Theme.Radius.button, scales: false))
-            .disabled(busy)
-            .accessibilityLabel("Queued message \(position): \(preview)")
-            .accessibilityHint("Moves it back into the message box")
-            removeButton
+            .background(item.failed ? Theme.Color.dangerSoft : Theme.Color.surfaceLow, in: shape)
+            .overlay(shape.strokeBorder(item.failed ? Theme.Color.dangerBorder : Theme.Color.border, lineWidth: Theme.Layout.hairline))
+            .clipShape(shape)
+            .contentShape(.contextMenuPreview, shape)
+            .contextMenu {
+                Button(action: onEdit) {
+                    Label("Edit", systemImage: GSymbol.editText)
+                }
+                Button(action: onSendNow) {
+                    Label("Send now", systemImage: GSymbol.send)
+                }
+                Button(role: .destructive, action: onRemove) {
+                    Label("Remove from queue", systemImage: GSymbol.trash)
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityAction(named: "Send now", onSendNow)
+            .accessibilityAction(named: "Remove from queue", onRemove)
         }
-        .background(item.failed ? Theme.Color.dangerSoft : Theme.Color.surfaceLow, in: shape)
-        .overlay(shape.strokeBorder(item.failed ? Theme.Color.dangerBorder : Theme.Color.border, lineWidth: Theme.Layout.hairline))
-        .clipShape(shape)
-        .contentShape(.contextMenuPreview, shape)
-        .contextMenu {
-            Button(action: onEdit) {
-                Label("Edit", systemImage: GSymbol.editText)
-            }
-            Button(action: onSendNow) {
-                Label("Send now", systemImage: GSymbol.send)
-            }
-            Button(role: .destructive, action: onRemove) {
-                Label("Remove from queue", systemImage: GSymbol.trash)
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityAction(named: "Send now", onSendNow)
-        .accessibilityAction(named: "Remove from queue", onRemove)
+        .enableInjection()
     }
 
     private var content: some View {
@@ -210,6 +217,7 @@ struct QueueSendButton: View {
     var error: Binding<String?>
     @State private var working = false
 
+    @ObserveInjection var inject
     var body: some View {
         Menu {
             Button {
@@ -232,6 +240,7 @@ struct QueueSendButton: View {
         .disabled(disabled || working)
         .accessibilityLabel("Queue message")
         .accessibilityHint("Sends after Claude finishes. Touch and hold to send now instead.")
+        .enableInjection()
     }
 
     private var label: some View {

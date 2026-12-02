@@ -101,7 +101,15 @@ final class SessionsStore {
     }
 
     func enqueue(_ sessionId: String, text: String, images: [RemoteImageAttachment] = []) async throws {
-        let item = try await SessionsRepository.enqueue(sessionId, text: text, images: images)
+        let models = ModelSwitchStore.shared
+        let choice = models.takeNext(sessionId)
+        let item: RemoteQueuedMessage
+        do {
+            item = try await SessionsRepository.enqueue(sessionId, text: text, images: images, switchModel: choice)
+        } catch {
+            models.restoreNext(sessionId, choice)
+            throw error
+        }
         var current = queue(sessionId)
         guard !current.items.contains(where: { $0.id == item.id }) else { return }
         current.items.append(item)
@@ -202,7 +210,14 @@ final class SessionsStore {
     }
 
     func send(_ sessionId: String, text: String, images: [RemoteImageAttachment] = []) async throws {
-        try await SessionsRepository.send(sessionId, text: text, images: images)
+        let models = ModelSwitchStore.shared
+        let choice = models.takeNext(sessionId)
+        do {
+            try await SessionsRepository.send(sessionId, text: text, images: images, switchModel: choice)
+        } catch {
+            models.restoreNext(sessionId, choice)
+            throw error
+        }
     }
 
     func rename(_ sessionId: String, title: String) async throws {
@@ -210,6 +225,10 @@ final class SessionsStore {
         try await SessionsRepository.rename(sessionId, title: trimmed)
         guard let index = sessions.firstIndex(where: { $0.id == sessionId }) else { return }
         sessions[index].title = trimmed
+    }
+
+    func setBabysit(_ sessionId: String, config: BabysitConfig?) async throws {
+        upsert(try await SessionsRepository.setBabysit(sessionId, config: config))
     }
 
     func delete(_ sessionId: String) async throws {

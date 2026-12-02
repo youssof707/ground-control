@@ -40,16 +40,32 @@ function placeAxis(cursor: number, size: number, viewport: number): number {
 	return Math.max(EDGE, Math.min(start, viewport - size - EDGE));
 }
 
+function CheckIcon() {
+	return (
+		<svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden>
+			<path
+				d="M2.5 6.3l2.3 2.3 4.7-5"
+				stroke="currentColor"
+				strokeWidth="1.3"
+				strokeLinecap="round"
+				strokeLinejoin="round"
+			/>
+		</svg>
+	);
+}
+
 export function ScheduleContextMenu({
 	schedule,
 	x,
 	y,
+	unread,
 	onClose,
 	onMarkRead,
 }: {
 	schedule: Schedule;
 	x: number;
 	y: number;
+	unread: boolean;
 	onClose: (restoreFocus: boolean) => void;
 	onMarkRead: () => void;
 }) {
@@ -145,6 +161,17 @@ export function ScheduleContextMenu({
 			run: () => {
 				onClose(false);
 				useSchedulerModalStore.getState().openEdit(schedule.id);
+			},
+		},
+		{
+			kind: "action",
+			key: "markRead",
+			label: "Mark as read",
+			icon: <CheckIcon />,
+			disabled: !unread,
+			run: () => {
+				onMarkRead();
+				onClose(false);
 			},
 		},
 	];

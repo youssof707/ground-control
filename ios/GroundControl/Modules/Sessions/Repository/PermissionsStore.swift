@@ -52,11 +52,16 @@ final class PermissionsStore {
     }
 
     func respond(_ request: RemotePermissionRequest, decision: RemotePermissionDecision) async throws {
+        let models = ModelSwitchStore.shared
+        let deferred = ModelSwitchStore.defers(request) ? models.takeNext(request.sessionId) : nil
         do {
-            try await PermissionsRepository.respond(request.requestId, decision: decision)
+            try await PermissionsRepository.respond(request.requestId, decision: decision, switchModel: deferred)
         } catch let error as APIError where error.status == 404 {
             requests.removeAll { $0.requestId == request.requestId }
             return
+        } catch {
+            models.restoreNext(request.sessionId, deferred)
+            throw error
         }
         requests.removeAll { $0.requestId == request.requestId }
     }

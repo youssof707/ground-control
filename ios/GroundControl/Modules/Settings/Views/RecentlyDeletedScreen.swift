@@ -1,3 +1,4 @@
+import Inject
 import SwiftUI
 
 struct RecentlyDeletedScreen: View {
@@ -13,6 +14,7 @@ struct RecentlyDeletedScreen: View {
         return store.deleted.isEmpty ? .empty : .list
     }
 
+    @ObserveInjection var inject
     var body: some View {
         VStack(spacing: 0) {
             GTopBar(title: "Recently deleted")
@@ -24,6 +26,7 @@ struct RecentlyDeletedScreen: View {
         .onChange(of: store.sessions.map(\.id)) {
             Task { await store.loadDeleted() }
         }
+        .enableInjection()
     }
 
     @ViewBuilder

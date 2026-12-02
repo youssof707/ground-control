@@ -1,4 +1,5 @@
 import PhotosUI
+import Inject
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -71,6 +72,7 @@ struct ImageAttachMenu: View {
     @State private var pickingFiles = false
     @State private var photoSelection: [PhotosPickerItem] = []
 
+    @ObserveInjection var inject
     var body: some View {
         Menu {
             Button {
@@ -109,6 +111,7 @@ struct ImageAttachMenu: View {
             photoSelection = []
             intake.loadPhotos(items)
         }
+        .enableInjection()
     }
 }
 
@@ -117,6 +120,7 @@ struct ImageAttachmentStrip: View {
     let importing: Int
     var insets = EdgeInsets(top: 10, leading: 10, bottom: 2, trailing: 10)
 
+    @ObserveInjection var inject
     var body: some View {
         ScrollView(.horizontal) {
             HStack(spacing: Theme.Space.s2) {
@@ -135,6 +139,7 @@ struct ImageAttachmentStrip: View {
             .padding(insets)
         }
         .scrollIndicators(.hidden)
+        .enableInjection()
     }
 
     private func thumbnail(_ image: PendingImage) -> some View {

@@ -1,64 +1,10 @@
 import { create } from "zustand";
-import type { ModelInfo } from "@anthropic-ai/claude-agent-sdk";
-import { parseOptionIdentity } from "@shared/claude-sessions/sessionModel";
+import {
+	toModelOptions,
+	type ModelOption,
+} from "@shared/claude-sessions/modelOptions";
 
-export interface ModelOption {
-	value: string | undefined;
-	displayName: string;
-	description?: string;
-}
-
-function firstSegment(description: string | undefined): string | undefined {
-	if (!description) return undefined;
-	const idx = description.indexOf(" · ");
-	const head = (idx === -1 ? description : description.slice(0, idx)).trim();
-	return head.length > 0 ? head : undefined;
-}
-
-function dedupeLatest(options: ModelOption[]): ModelOption[] {
-	const result: ModelOption[] = [];
-	const slotByFamily = new Map<string, number>();
-	for (const o of options) {
-		const id =
-			o.value === "default"
-				? null
-				: parseOptionIdentity(o.value, o.description, o.displayName);
-		if (!id || id.major === undefined) {
-			result.push(o);
-			continue;
-		}
-		const key = `${id.family}${id.oneM ? "[1m]" : ""}`;
-		const slot = slotByFamily.get(key);
-		if (slot === undefined) {
-			slotByFamily.set(key, result.length);
-			result.push(o);
-			continue;
-		}
-		const incumbent = result[slot];
-		const incumbentId = parseOptionIdentity(
-			incumbent.value,
-			incumbent.description,
-			incumbent.displayName,
-		);
-		const better =
-			incumbentId?.major === undefined ||
-			id.major > incumbentId.major ||
-			(id.major === incumbentId.major &&
-				(id.minor ?? -1) > (incumbentId.minor ?? -1));
-		if (better) result[slot] = o;
-	}
-	return result;
-}
-
-function toOptions(list: ModelInfo[] | null | undefined): ModelOption[] {
-	return dedupeLatest(
-		(list ?? []).map((m) => ({
-			value: m.value,
-			displayName: m.displayName,
-			description: firstSegment(m.description),
-		})),
-	);
-}
+export type { ModelOption };
 
 interface State {
 	options: ModelOption[] | null;
@@ -86,7 +32,7 @@ export function refreshModelOptions(sessionId?: string): Promise<void> {
 	inFlight = (async () => {
 		try {
 			const list = await window.claude.getSupportedModels(sessionId);
-			useModelOptionsStore.setState({ options: toOptions(list), error: null });
+			useModelOptionsStore.setState({ options: toModelOptions(list), error: null });
 		} catch (err) {
 			console.error("[ccw] getSupportedModels failed:", err);
 			if (useModelOptionsStore.getState().options === null) {

@@ -230,6 +230,7 @@ export function SchedulerWidget({
 					schedule={menuSchedule}
 					x={menu.x}
 					y={menu.y}
+					unread={(unreadByScheduleId[menu.scheduleId]?.length ?? 0) > 0}
 					onClose={closeMenu}
 					onMarkRead={() => {
 						const unreadIds = unreadByScheduleId[menu.scheduleId];

@@ -4,7 +4,10 @@ import {
 	REMOTE_MESSAGE_BODY_LIMIT,
 	RemoteRenameSessionBodySchema,
 	RemoteSendMessageBodySchema,
+	RemoteSetSessionBabysitBodySchema,
+	RemoteSetSessionModelBodySchema,
 	RemoteStartSessionBodySchema,
+	type RemoteModelRow,
 	type RemoteQueuedMessage,
 	type RemoteSendMessageBody,
 	type RemoteTakenMessage,
@@ -15,6 +18,8 @@ import type {
 } from "../../../shared/schemas/claude_session";
 import { HttpError, parseBody } from "../httpError";
 import { projectTranscript } from "../projection";
+import { switchModelAndResume } from "../modelSwitch";
+import { buildModelRows, toModelOptions } from "../../../shared/claude-sessions/modelOptions";
 import type { RemoteDeps } from "../types";
 import {
 	listDeletedSessions,
@@ -28,6 +33,7 @@ export const START_TIMEOUT_MS = 20_000;
 const LATE_START_MS = 120_000;
 
 type IdParams = { Params: { id: string } };
+type ModelsQuery = { Params: { id: string }; Querystring: { current?: string } };
 type QueuedParams = { Params: { id: string; messageId: string } };
 
 function requireSession(deps: RemoteDeps, id: string) {
@@ -178,6 +184,10 @@ export function registerSessionRoutes(app: FastifyInstance, deps: RemoteDeps): v
 		{ bodyLimit: REMOTE_MESSAGE_BODY_LIMIT },
 		async (request, reply) => {
 			const body = parseBody(RemoteSendMessageBodySchema, request.body);
+			if (body.switchModel) {
+				requireSession(deps, request.params.id);
+				await deps.manager.setModel(request.params.id, body.switchModel.model ?? undefined);
+			}
 			await deliver(request.params.id, messageBlocks(body));
 			return reply.code(204).send();
 		},
@@ -207,6 +217,7 @@ export function registerSessionRoutes(app: FastifyInstance, deps: RemoteDeps): v
 				text,
 				images: body.images,
 				queuedAt,
+				switchModel: body.switchModel,
 			});
 			if (!queued) {
 				throw new HttpError(409, "Open Ground Control on your Mac to queue messages");
@@ -261,9 +272,55 @@ export function registerSessionRoutes(app: FastifyInstance, deps: RemoteDeps): v
 		return reply.code(204).send();
 	});
 
+	app.put<IdParams>("/v1/sessions/:id/babysit", async (request) => {
+		const body = parseBody(RemoteSetSessionBabysitBodySchema, request.body);
+		const id = request.params.id;
+		requireSession(deps, id);
+		deps.setBabysit(id, body.config);
+		const summary = sessionSummary(deps, id);
+		if (!summary) throw new HttpError(404, "Session not found");
+		return { session: summary };
+	});
+
 	app.delete<IdParams>("/v1/sessions/:id", async (request, reply) => {
 		requireSession(deps, request.params.id);
 		await deps.deleteSession(request.params.id);
+		return reply.code(204).send();
+	});
+
+	app.get<ModelsQuery>("/v1/sessions/:id/models", async (request) => {
+		const id = request.params.id;
+		requireSession(deps, id);
+		let list;
+		try {
+			list = await deps.listModels(id);
+		} catch (err) {
+			throw new HttpError(409, err instanceof Error ? `Couldn't list models: ${err.message}` : "Couldn't list models");
+		}
+		const current =
+			request.query.current !== undefined
+				? request.query.current || undefined
+				: (sessionSummary(deps, id)?.displayedModel ?? undefined);
+		const rows: RemoteModelRow[] = buildModelRows(toModelOptions(list), current).map((r) => ({
+			value: r.dispatchValue ?? null,
+			title: r.title,
+			subtitle: r.subtitle ?? null,
+			selected: r.selected,
+		}));
+		return { rows };
+	});
+
+	app.post<IdParams>("/v1/sessions/:id/model", async (request, reply) => {
+		const body = parseBody(RemoteSetSessionModelBodySchema, request.body);
+		const id = request.params.id;
+		const { live } = requireSession(deps, id);
+		const model = body.model ?? undefined;
+		const active = live?.status === "running" || live?.status === "awaiting_permission";
+		if (body.resume && active) {
+			await switchModelAndResume(deps, id, model);
+		} else {
+			await deps.manager.setModel(id, model);
+		}
 		return reply.code(204).send();
 	});
 

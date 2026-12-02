@@ -1,7 +1,8 @@
+import Inject
 import SwiftUI
 
 enum GTone {
-    case neutral, ok, warn, danger, info, accent, babysit, muted
+    case neutral, ok, warn, danger, info, accent, babysit, muted, tasks
 
     var fg: Color {
         switch self {
@@ -13,6 +14,7 @@ enum GTone {
         case .info: Theme.Color.info
         case .accent: Theme.Color.accent
         case .babysit: Theme.Color.babysit
+        case .tasks: Theme.Color.text
         }
     }
 
@@ -26,6 +28,7 @@ enum GTone {
         case .info: Theme.Color.infoSoft
         case .accent: Theme.Color.accentSoft
         case .babysit: Theme.Color.babysitSoft
+        case .tasks: Theme.Color.text.opacity(0.14)
         }
     }
 
@@ -39,6 +42,7 @@ enum GTone {
         case .info: Theme.Color.infoBorder
         case .accent: Theme.Color.accentBorder
         case .babysit: Theme.Color.babysitBorder
+        case .tasks: Theme.Color.text.opacity(0.40)
         }
     }
 
@@ -64,6 +68,7 @@ struct GPill: View {
         self.spinning = spinning
     }
 
+    @ObserveInjection var inject
     var body: some View {
         HStack(spacing: 6) {
             if spinning {
@@ -87,6 +92,7 @@ struct GPill: View {
                 .strokeBorder(tone.border, lineWidth: Theme.Layout.hairline)
         )
         .fixedSize()
+        .enableInjection()
     }
 }
 
@@ -97,6 +103,7 @@ struct GDot: View {
     var size: CGFloat = 6
     @State private var on = false
 
+    @ObserveInjection var inject
     var body: some View {
         Circle()
             .fill(color)
@@ -114,6 +121,7 @@ struct GDot: View {
                 guard pulse else { return }
                 withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { on = true }
             }
+        .enableInjection()
     }
 }
 
@@ -122,9 +130,13 @@ struct GStatusPill: View {
     var mode: SessionMode?
     var pendingToolName: String?
 
+    @ObserveInjection var inject
     var body: some View {
-        let style = GStatusStyle(status: status, mode: mode, pendingToolName: pendingToolName)
-        GPill(style.label, tone: style.tone, dot: true, pulse: style.pulse)
+        Group {
+            let style = GStatusStyle(status: status, mode: mode, pendingToolName: pendingToolName)
+            GPill(style.label, tone: style.tone, dot: true, pulse: style.pulse)
+        }
+        .enableInjection()
     }
 }
 
@@ -167,6 +179,7 @@ struct GCountBadge: View {
     let count: Int
     var tone: GTone = .warn
 
+    @ObserveInjection var inject
     var body: some View {
         Text("\(count)")
             .font(Theme.Font.mono(10, .semibold))
@@ -176,5 +189,6 @@ struct GCountBadge: View {
             .background(tone.fg, in: Capsule())
             .contentTransition(.numericText(value: Double(count)))
             .animation(Theme.Motion.spring, value: count)
+        .enableInjection()
     }
 }

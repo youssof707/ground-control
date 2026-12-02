@@ -1,3 +1,4 @@
+import Inject
 import SwiftUI
 import Observation
 import UIKit
@@ -47,6 +48,7 @@ struct PairScreen: View {
     @State private var link = ""
     @Environment(\.scenePhase) private var scenePhase
 
+    @ObserveInjection var inject
     var body: some View {
         GScreen {
             ScrollView {
@@ -91,6 +93,7 @@ struct PairScreen: View {
             let flow = flow
             Task { await flow.connect(incoming) }
         }
+        .enableInjection()
     }
 
     private var header: some View {
@@ -291,6 +294,7 @@ struct PairScreen: View {
 }
 
 private struct ScannerFrame: View {
+    @ObserveInjection var inject
     var body: some View {
         GeometryReader { geo in
             let length = min(geo.size.width, geo.size.height) * 0.18
@@ -303,6 +307,7 @@ private struct ScannerFrame: View {
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
+        .enableInjection()
     }
 
     private struct Corner: Shape {

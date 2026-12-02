@@ -1,3 +1,4 @@
+import Inject
 import SwiftUI
 
 enum GButtonVariant { case primary, secondary, ghost, danger, warn }
@@ -39,6 +40,7 @@ struct GButton: View {
 
     private var busy: Bool { loading ?? tracking }
 
+    @ObserveInjection var inject
     var body: some View {
         Button(action: run) {
             HStack(spacing: size == .lg ? 9 : 7) {
@@ -56,6 +58,7 @@ struct GButton: View {
         .opacity(busy ? 0.85 : (disabled ? 0.5 : 1))
         .animation(Theme.Motion.fast, value: busy)
         .animation(Theme.Motion.fast, value: disabled)
+        .enableInjection()
     }
 
     private func run() {
@@ -131,19 +134,23 @@ struct GButtonStyle: ButtonStyle {
             }
         }
 
+        @ObserveInjection var inject
         var body: some View {
-            let shape = RoundedRectangle(cornerRadius: Theme.Radius.button)
-            configuration.label
-                .font(Theme.Font.make(size == .sm ? .sm : (size == .lg ? .base : .md), .medium))
-                .foregroundStyle(foreground)
-                .padding(.horizontal, padding)
-                .frame(maxWidth: full ? .infinity : nil)
-                .frame(height: height)
-                .background(background, in: shape)
-                .overlay(shape.strokeBorder(border, lineWidth: Theme.Layout.hairline))
-                .contentShape(shape)
-                .animation(Theme.Motion.fast, value: configuration.isPressed)
-                .gPressFeel(configuration.isPressed, scale: 0.97)
+            Group {
+                let shape = RoundedRectangle(cornerRadius: Theme.Radius.button)
+                configuration.label
+                    .font(Theme.Font.make(size == .sm ? .sm : (size == .lg ? .base : .md), .medium))
+                    .foregroundStyle(foreground)
+                    .padding(.horizontal, padding)
+                    .frame(maxWidth: full ? .infinity : nil)
+                    .frame(height: height)
+                    .background(background, in: shape)
+                    .overlay(shape.strokeBorder(border, lineWidth: Theme.Layout.hairline))
+                    .contentShape(shape)
+                    .animation(Theme.Motion.fast, value: configuration.isPressed)
+                    .gPressFeel(configuration.isPressed, scale: 0.97)
+            }
+            .enableInjection()
         }
     }
 }

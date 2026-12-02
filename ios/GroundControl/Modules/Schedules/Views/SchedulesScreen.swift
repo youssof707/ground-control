@@ -1,3 +1,4 @@
+import Inject
 import SwiftUI
 
 struct SchedulesScreen: View {
@@ -18,45 +19,49 @@ struct SchedulesScreen: View {
         return store.schedules.isEmpty ? .empty : .list
     }
 
+    @ObserveInjection var inject
     var body: some View {
-        let shell = shell
-        VStack(spacing: 0) {
-            GTopBar(title: "Schedules") {
-                HStack(spacing: Theme.Space.s1) {
-                    GConnectionDot()
-                        .padding(.trailing, Theme.Space.s1)
-                    GIconButton(GSymbol.gear, label: "Settings") { shell.push(.settings) }
-                    GButton("New", icon: GSymbol.plus, variant: .primary, size: .sm) { newOpen = true }
+        Group {
+            let shell = shell
+            VStack(spacing: 0) {
+                GTopBar(title: "Schedules") {
+                    HStack(spacing: Theme.Space.s1) {
+                        GConnectionDot()
+                            .padding(.trailing, Theme.Space.s1)
+                        GIconButton(GSymbol.gear, label: "Settings") { shell.push(.settings) }
+                        GButton("New", icon: GSymbol.plus, variant: .primary, size: .sm) { newOpen = true }
+                    }
+                }
+                content
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .animation(Theme.Motion.overlay, value: phase)
+            }
+            .task {
+                if !store.loaded { await store.load() }
+            }
+            .gSheet(isPresented: $newOpen, title: "New scheduled job") { dismiss in
+                ScheduleFormSheet(editing: nil) { schedule in
+                    dismiss()
+                    shell.push(.schedule(schedule.id))
                 }
             }
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .animation(Theme.Motion.overlay, value: phase)
-        }
-        .task {
-            if !store.loaded { await store.load() }
-        }
-        .gSheet(isPresented: $newOpen, title: "New scheduled job") { dismiss in
-            ScheduleFormSheet(editing: nil) { schedule in
-                dismiss()
-                shell.push(.schedule(schedule.id))
+            .gSheet(isPresented: editingBinding, title: "Edit scheduled job") { dismiss in
+                if let editing {
+                    ScheduleFormSheet(editing: editing) { _ in dismiss() }
+                }
+            }
+            .gConfirm(
+                isPresented: deleteBinding,
+                title: "Delete \(pendingDelete?.name ?? "scheduled job")?",
+                message: "It stops running. Its last session stays on your Mac.",
+                confirmLabel: "Delete"
+            ) {
+                guard let schedule = pendingDelete else { return }
+                try await store.remove(schedule)
+                GHaptics.success()
             }
         }
-        .gSheet(isPresented: editingBinding, title: "Edit scheduled job") { dismiss in
-            if let editing {
-                ScheduleFormSheet(editing: editing) { _ in dismiss() }
-            }
-        }
-        .gConfirm(
-            isPresented: deleteBinding,
-            title: "Delete \(pendingDelete?.name ?? "scheduled job")?",
-            message: "It stops running. Its last session stays on your Mac.",
-            confirmLabel: "Delete"
-        ) {
-            guard let schedule = pendingDelete else { return }
-            try await store.remove(schedule)
-            GHaptics.success()
-        }
+        .enableInjection()
     }
 
     private var editingBinding: Binding<Bool> {
@@ -115,11 +120,10 @@ struct SchedulesScreen: View {
             ["s:" + section.id] + (collapsed.contains(section.id) ? [] : section.schedules.map { "r:" + $0.id })
         }
         return GRefreshableScroll(action: { await store.load() }) {
-            LazyVStack(alignment: .leading, spacing: 0) {
+            LazyVStack(alignment: .leading, spacing: 10) {
                 if let error = store.error ?? actionError {
                     GInlineError(error)
-                        .padding(.horizontal, Theme.Space.s4)
-                        .padding(.bottom, Theme.Space.s3)
+                        .padding(.horizontal, Theme.Space.s1)
                 }
                 ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
                     if let group = section.group {
@@ -127,18 +131,17 @@ struct SchedulesScreen: View {
                         ScheduleGroupHeader(group: group, count: section.schedules.count, collapsed: folded) {
                             toggleGroup(section.id)
                         }
-                        .padding(.horizontal, Theme.Space.s3)
-                        .padding(.bottom, folded ? 0 : Theme.Space.s1)
-                        .padding(.top, index > 0 ? Theme.Space.s5 : 0)
+                        .padding(.top, index > 0 ? 10 : 0)
                         .transition(.opacity)
                         if !folded {
-                            rows(section.schedules)
+                            ForEach(section.schedules) { row($0) }
                         }
                     } else {
-                        rows(section.schedules)
+                        ForEach(section.schedules) { row($0) }
                     }
                 }
             }
+            .padding(.horizontal, 14)
             .padding(.top, Theme.Space.s3)
             .padding(.bottom, Theme.Space.s6)
             .animation(Theme.Motion.list, value: order)
@@ -146,18 +149,34 @@ struct SchedulesScreen: View {
         }
     }
 
-    private func rows(_ schedules: [RemoteScheduleSummary]) -> some View {
-        ForEach(schedules) { row($0, divider: $0.id != schedules.last?.id) }
+    private func row(_ schedule: RemoteScheduleSummary) -> some View {
+        ZStack(alignment: .topTrailing) {
+            card(schedule)
+            GSwitch(isOn: schedule.enabled, error: $actionError) { enabled in
+                try await store.setEnabled(schedule, enabled: enabled)
+                GHaptics.success()
+            }
+            .scaleEffect(ScheduleRow.switchScale)
+            .frame(width: ScheduleRow.switchSize.width, height: ScheduleRow.switchSize.height)
+            .padding(.trailing, ScheduleRow.inset - 2)
+            .padding(.top, ScheduleRow.topInset)
+            .accessibilityLabel(schedule.enabled ? "Pause \(schedule.name)" : "Resume \(schedule.name)")
+        }
+        .transition(.opacity)
     }
 
-    private func row(_ schedule: RemoteScheduleSummary, divider: Bool) -> some View {
+    private func card(_ schedule: RemoteScheduleSummary) -> some View {
         Button {
             shell.push(.schedule(schedule.id))
         } label: {
-            ScheduleRow(schedule: schedule, pendingCount: pendingCount(schedule), divider: divider)
+            ScheduleRow(
+                schedule: schedule,
+                pendingCount: pendingCount(schedule),
+                pendingToolName: schedule.sessionId.flatMap { permissions.requests(for: $0).first?.toolName }
+            )
         }
-        .buttonStyle(GRowPressStyle(radius: 0, scales: false))
-        .contentShape(.contextMenuPreview, Rectangle())
+        .buttonStyle(GRowPressStyle(radius: ScheduleRow.radius))
+        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: ScheduleRow.radius, style: .continuous))
         .contextMenu {
             if schedule.running {
                 Button(role: .destructive) {
@@ -198,7 +217,6 @@ struct SchedulesScreen: View {
                 Label("Delete", systemImage: GSymbol.trash)
             }
         }
-        .transition(.opacity)
     }
 
     private func perform(_ work: @escaping () async throws -> Void) {
@@ -248,123 +266,168 @@ struct ScheduleGroupHeader: View {
     let collapsed: Bool
     let onToggle: () -> Void
 
+    @ObserveInjection var inject
     var body: some View {
-        let tint = group.color.label
-        Button(action: onToggle) {
-            HStack(spacing: 7) {
-                GIcon(GSymbol.chevronRight, size: 9)
-                    .foregroundStyle(Theme.Color.textFaint)
-                    .rotationEffect(.degrees(collapsed ? 0 : 90))
-                    .frame(width: 12)
-                GIcon(GSymbol.group, size: 10.5, weight: .medium)
-                    .foregroundStyle(tint)
-                Text(group.name)
-                    .font(Theme.Font.make(.sm, .semibold))
-                    .foregroundStyle(tint)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Text("\(count)")
-                    .font(Theme.Font.mono(11))
-                    .foregroundStyle(Theme.Color.textFaint)
-                    .contentTransition(.numericText(value: Double(count)))
-                Spacer(minLength: Theme.Space.s2)
+        Group {
+            let tint = group.color.label
+            Button(action: onToggle) {
+                HStack(spacing: 8) {
+                    GIcon(GSymbol.chevronRight, size: 9, weight: .semibold)
+                        .foregroundStyle(Theme.Color.textMute)
+                        .rotationEffect(.degrees(collapsed ? 0 : 90))
+                        .frame(width: 11)
+                    Text(group.name)
+                        .font(Theme.Font.make(.xs, .semibold))
+                        .tracking(0.8)
+                        .textCase(.uppercase)
+                        .foregroundStyle(tint)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Text("\(count)")
+                        .font(Theme.Font.make(.xs, .semibold))
+                        .foregroundStyle(Theme.Color.textMute)
+                        .monospacedDigit()
+                        .contentTransition(.numericText(value: Double(count)))
+                    Spacer(minLength: Theme.Space.s2)
+                }
+                .padding(.horizontal, 6)
+                .frame(minHeight: 30)
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, Theme.Space.s1)
-            .frame(minHeight: 32)
-            .contentShape(Rectangle())
+            .buttonStyle(GPressStyle(pressedOpacity: 0.6))
+            .accessibilityLabel("\(group.name), \(count == 1 ? "1 scheduled job" : "\(count) scheduled jobs")")
+            .accessibilityValue(collapsed ? "Collapsed" : "Expanded")
+            .animation(Theme.Motion.spring, value: collapsed)
         }
-        .buttonStyle(GPressStyle(pressedOpacity: 0.6))
-        .accessibilityLabel("\(group.name), \(count == 1 ? "1 scheduled job" : "\(count) scheduled jobs")")
-        .accessibilityValue(collapsed ? "Collapsed" : "Expanded")
-        .animation(Theme.Motion.spring, value: collapsed)
+        .enableInjection()
     }
 }
 
 struct ScheduleRow: View {
+    static let radius: CGFloat = 16
+    static let inset: CGFloat = 16
+    static let topInset: CGFloat = 13
+    static let switchScale: CGFloat = 0.8
+    static let switchSize = CGSize(width: 41, height: 25)
+
     let schedule: RemoteScheduleSummary
     var pendingCount: Int
-    var divider = false
+    var pendingToolName: String?
 
-    var body: some View {
-        let needsYou = pendingCount > 0
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: Theme.Space.s3) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(schedule.name)
-                        .font(Theme.Font.make(.base, .semibold))
-                        .foregroundStyle(schedule.enabled ? Theme.Color.text : Theme.Color.textDim)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                    Text(schedule.timingLabel)
-                        .font(Theme.Font.sm)
-                        .foregroundStyle(Theme.Color.textDim)
-                        .lineLimit(1)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                ScheduleStatePill(schedule: schedule, pendingCount: pendingCount)
-            }
-            TimelineView(.periodic(from: .now, by: 30)) { context in
-                VStack(alignment: .leading, spacing: 6) {
-                    if let status = schedule.lastStatus {
-                        ScheduleStatusLine(status: status, now: context.date)
-                    }
-                    HStack(spacing: 6) {
-                        GIcon(schedule.enabled ? GSymbol.clock : "pause.circle", size: 10, weight: .medium)
-                            .foregroundStyle(Theme.Color.textFaint)
-                        Text(ScheduleText.next(schedule, now: context.date))
-                            .font(Theme.Font.sm)
-                            .foregroundStyle(Theme.Color.textMute)
-                            .lineLimit(1)
-                            .contentTransition(.numericText())
-                        if let folder = schedule.folderName {
-                            Text("·")
-                                .font(Theme.Font.sm)
-                                .foregroundStyle(Theme.Color.textFaint)
-                            Text(folder)
-                                .font(Theme.Font.mono(11.5))
-                                .foregroundStyle(Theme.Color.textMute)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                        }
-                        Spacer(minLength: 0)
-                        if schedule.babysit?.isArmed == true {
-                            GIcon(GSymbol.babysit, size: 10.5, weight: .medium)
-                                .foregroundStyle(Theme.Color.babysit)
-                                .accessibilityLabel("Babysitter on")
-                        }
-                    }
-                }
-            }
-        }
-        .gFlushRow(
-            accent: needsYou ? Theme.Color.warn : (schedule.running ? Theme.Color.ok : nil),
-            tinted: needsYou,
-            divider: divider
-        )
-        .animation(Theme.Motion.spring, value: schedule.running)
-        .animation(Theme.Motion.spring, value: schedule.enabled)
-        .animation(Theme.Motion.spring, value: schedule.lastStatus)
-        .animation(Theme.Motion.spring, value: pendingCount)
+    private var needsYou: Bool { pendingCount > 0 }
+
+    private var stroke: Color {
+        if needsYou { return Theme.Color.warnBorder }
+        if schedule.running { return Theme.Color.okBorder }
+        return Theme.Color.borderSoft
     }
-}
 
-struct ScheduleStatePill: View {
-    let schedule: RemoteScheduleSummary
-    var pendingCount: Int
-
+    @ObserveInjection var inject
     var body: some View {
         Group {
-            if pendingCount > 0 {
-                GPill(pendingCount == 1 ? "1 request" : "\(pendingCount) requests", tone: .warn, icon: GSymbol.warning)
-            } else if schedule.running {
-                GPill("running", tone: .ok, spinning: true)
-            } else if !schedule.enabled {
-                GPill("paused", tone: .muted)
-            } else {
-                GPill("on", tone: .accent, dot: true)
+            let shape = RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
+            TimelineView(.periodic(from: .now, by: 30)) { context in
+                VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 7) {
+                        header(now: context.date)
+                        meta
+                    }
+                    .padding(.horizontal, Self.inset)
+                    .padding(.top, Self.topInset)
+                    .padding(.bottom, schedule.lastStatus == nil ? 14 : 12)
+                    if let status = schedule.lastStatus {
+                        ScheduleStatusLine(status: status, now: context.date)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 11)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Theme.Color.surfaceLow)
+                            .overlay(alignment: .top) { GDivider() }
+                            .transition(.opacity)
+                    }
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background {
+                ZStack {
+                    Theme.Color.surface
+                    if needsYou { Theme.Color.warn.opacity(0.06) }
+                }
+            }
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(stroke, lineWidth: 1))
+            .opacity(schedule.enabled ? 1 : 0.7)
+            .contentShape(shape)
+            .animation(Theme.Motion.spring, value: schedule.running)
+            .animation(Theme.Motion.spring, value: schedule.enabled)
+            .animation(Theme.Motion.spring, value: schedule.lastStatus)
+            .animation(Theme.Motion.spring, value: pendingCount)
         }
-        .transition(.opacity.combined(with: .scale(scale: 0.85)))
+        .enableInjection()
+    }
+
+    private func header(now: Date) -> some View {
+        HStack(alignment: .center, spacing: Theme.Space.s2) {
+            Text(schedule.name)
+                .font(Theme.Font.of(15, .semibold))
+                .foregroundStyle(schedule.enabled ? Theme.Color.text : Theme.Color.textDim)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+                .frame(minHeight: Self.switchSize.height, alignment: .leading)
+            state(now: now)
+            Spacer(minLength: Theme.Space.s2)
+            Color.clear
+                .frame(width: Self.switchSize.width, height: Self.switchSize.height)
+        }
+    }
+
+    @ViewBuilder
+    private func state(now: Date) -> some View {
+        if needsYou {
+            GPill(waitingLabel, tone: .warn, dot: true)
+                .fixedSize()
+                .transition(.opacity.combined(with: .scale(scale: 0.85)))
+        } else if schedule.running {
+            GPill("Running", tone: .ok, dot: true, pulse: true)
+                .fixedSize()
+                .transition(.opacity.combined(with: .scale(scale: 0.85)))
+        } else if schedule.enabled, let next = schedule.nextRunDate {
+            let label = RelativeTime.future(next, now: now)
+            Text(label)
+                .font(Theme.Font.sm)
+                .foregroundStyle(Theme.Color.textMute)
+                .lineLimit(1)
+                .contentTransition(.numericText())
+                .animation(Theme.Motion.spring, value: label)
+                .fixedSize()
+                .accessibilityLabel("Next run \(label)")
+            .transition(.opacity)
+        }
+    }
+
+    private var meta: some View {
+        HStack(spacing: 6) {
+            Text(schedule.timingLabel)
+                .font(Theme.Font.sm)
+                .foregroundStyle(Theme.Color.textMute)
+                .lineLimit(1)
+            if let folder = schedule.folderName {
+                Text("·")
+                    .font(Theme.Font.sm)
+                    .foregroundStyle(Theme.Color.textFaint)
+                Text(folder)
+                    .font(Theme.Font.mono(11.5))
+                    .foregroundStyle(Theme.Color.textMute)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var waitingLabel: String {
+        guard let pendingToolName else { return "Needs input" }
+        if pendingToolName == "ExitPlanMode" { return "Planning complete" }
+        return "Needs input"
     }
 }
 
@@ -372,6 +435,7 @@ struct ScheduleStatusLine: View {
     let status: RemoteScheduleStatus
     let now: Date
 
+    @ObserveInjection var inject
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             GDot(color: ScheduleText.tone(status.color).fg)
@@ -389,6 +453,7 @@ struct ScheduleStatusLine: View {
                 .foregroundStyle(Theme.Color.textMute)
                 .fixedSize()
         }
+        .enableInjection()
     }
 }
 

@@ -1,3 +1,4 @@
+import Inject
 import SwiftUI
 
 struct GSpinner: View {
@@ -8,26 +9,31 @@ struct GSpinner: View {
         self.size = size
     }
 
+    @ObserveInjection var inject
     var body: some View {
-        let line = max(1.5, size * 0.12)
-        ZStack {
-            Circle()
-                .stroke(.foreground.opacity(0.25), lineWidth: line)
-            Circle()
-                .trim(from: 0.75, to: 1)
-                .stroke(.foreground, style: StrokeStyle(lineWidth: line, lineCap: .round))
+        Group {
+            let line = max(1.5, size * 0.12)
+            ZStack {
+                Circle()
+                    .stroke(.foreground.opacity(0.25), lineWidth: line)
+                Circle()
+                    .trim(from: 0.75, to: 1)
+                    .stroke(.foreground, style: StrokeStyle(lineWidth: line, lineCap: .round))
+            }
+            .frame(width: size - line, height: size - line)
+            .rotationEffect(.degrees(spin ? 360 : 0))
+            .animation(.linear(duration: 0.7).repeatForever(autoreverses: false), value: spin)
+            .frame(width: size, height: size)
+            .onAppear { spin = true }
         }
-        .frame(width: size - line, height: size - line)
-        .rotationEffect(.degrees(spin ? 360 : 0))
-        .animation(.linear(duration: 0.7).repeatForever(autoreverses: false), value: spin)
-        .frame(width: size, height: size)
-        .onAppear { spin = true }
+        .enableInjection()
     }
 }
 
 struct GTypingDots: View {
     var color: Color = Theme.Color.textMute
 
+    @ObserveInjection var inject
     var body: some View {
         TimelineView(.animation) { context in
             let t = context.date.timeIntervalSinceReferenceDate
@@ -41,5 +47,6 @@ struct GTypingDots: View {
                 }
             }
         }
+        .enableInjection()
     }
 }

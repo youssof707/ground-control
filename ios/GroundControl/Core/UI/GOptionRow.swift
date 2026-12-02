@@ -1,3 +1,4 @@
+import Inject
 import SwiftUI
 
 enum GOptionIndicator { case radio, checkbox, check }
@@ -35,44 +36,48 @@ struct GOptionRow<Detail: View>: View {
         self.detail = detail()
     }
 
+    @ObserveInjection var inject
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.button + 2)
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .top, spacing: Theme.Space.s3) {
-                    mark
-                        .padding(.top, 1)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(title)
-                            .font(mono ? Theme.Font.mono(13, .medium) : Theme.Font.make(.base, .medium))
-                            .foregroundStyle(Theme.Color.text)
-                            .multilineTextAlignment(.leading)
-                            .fixedSize(horizontal: false, vertical: true)
-                        if let subtitle, !subtitle.isEmpty {
-                            Text(subtitle)
-                                .font(Theme.Font.make(.sm))
-                                .foregroundStyle(Theme.Color.textMute)
+        Group {
+            let shape = RoundedRectangle(cornerRadius: Theme.Radius.button + 2)
+            Button(action: action) {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .top, spacing: Theme.Space.s3) {
+                        mark
+                            .padding(.top, 1)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(title)
+                                .font(mono ? Theme.Font.mono(13, .medium) : Theme.Font.make(.base, .medium))
+                                .foregroundStyle(Theme.Color.text)
                                 .multilineTextAlignment(.leading)
-                                .lineSpacing(1.5)
                                 .fixedSize(horizontal: false, vertical: true)
+                            if let subtitle, !subtitle.isEmpty {
+                                Text(subtitle)
+                                    .font(Theme.Font.make(.sm))
+                                    .foregroundStyle(Theme.Color.textMute)
+                                    .multilineTextAlignment(.leading)
+                                    .lineSpacing(1.5)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                         }
+                        Spacer(minLength: 0)
                     }
-                    Spacer(minLength: 0)
+                    detail
                 }
-                detail
+                .padding(.horizontal, Theme.Space.s3)
+                .padding(.vertical, 11)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(selected ? tone.soft : Theme.Color.surfaceLow, in: shape)
+                .overlay(shape.strokeBorder(selected ? tone.border : Theme.Color.borderSoft, lineWidth: selected ? 1 : Theme.Layout.hairline))
+                .contentShape(shape)
             }
-            .padding(.horizontal, Theme.Space.s3)
-            .padding(.vertical, 11)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(selected ? tone.soft : Theme.Color.surfaceLow, in: shape)
-            .overlay(shape.strokeBorder(selected ? tone.border : Theme.Color.borderSoft, lineWidth: selected ? 1 : Theme.Layout.hairline))
-            .contentShape(shape)
+            .buttonStyle(GRowPressStyle(radius: Theme.Radius.button + 2))
+            .disabled(disabled)
+            .opacity(disabled ? 0.5 : 1)
+            .animation(Theme.Motion.fast, value: selected)
+            .accessibilityAddTraits(selected ? .isSelected : [])
         }
-        .buttonStyle(GRowPressStyle(radius: Theme.Radius.button + 2))
-        .disabled(disabled)
-        .opacity(disabled ? 0.5 : 1)
-        .animation(Theme.Motion.fast, value: selected)
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .enableInjection()
     }
 
     @ViewBuilder

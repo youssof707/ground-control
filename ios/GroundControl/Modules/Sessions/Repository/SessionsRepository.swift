@@ -19,8 +19,8 @@ enum SessionsRepository {
         return response.session
     }
 
-    static func send(_ sessionId: String, text: String, images: [RemoteImageAttachment] = []) async throws {
-        let body = RemoteSendMessageBody(text: text, images: images.isEmpty ? nil : images)
+    static func send(_ sessionId: String, text: String, images: [RemoteImageAttachment] = [], switchModel: RemoteModelChoice? = nil) async throws {
+        let body = RemoteSendMessageBody(text: text, images: images.isEmpty ? nil : images, switchModel: switchModel)
         try await APIClient.current()
             .requestVoid("POST", "/v1/sessions/\(sessionId.pathSegment)/messages", body: body, timeout: APIClient.slowTimeout)
     }
@@ -29,8 +29,8 @@ enum SessionsRepository {
         try await APIClient.current().request("GET", "/v1/sessions/\(sessionId.pathSegment)/queue")
     }
 
-    static func enqueue(_ sessionId: String, text: String, images: [RemoteImageAttachment] = []) async throws -> RemoteQueuedMessage {
-        let body = RemoteSendMessageBody(text: text, images: images.isEmpty ? nil : images)
+    static func enqueue(_ sessionId: String, text: String, images: [RemoteImageAttachment] = [], switchModel: RemoteModelChoice? = nil) async throws -> RemoteQueuedMessage {
+        let body = RemoteSendMessageBody(text: text, images: images.isEmpty ? nil : images, switchModel: switchModel)
         let response: RemoteQueueItemResponse = try await APIClient.current()
             .request("POST", "/v1/sessions/\(sessionId.pathSegment)/queue", body: body, timeout: APIClient.slowTimeout)
         return response.item
@@ -56,6 +56,12 @@ enum SessionsRepository {
             .requestVoid("PATCH", "/v1/sessions/\(sessionId.pathSegment)", body: RemoteRenameSessionBody(title: title))
     }
 
+    static func setBabysit(_ sessionId: String, config: BabysitConfig?) async throws -> RemoteSessionSummary {
+        let response: RemoteRestoreSessionResponse = try await APIClient.current()
+            .request("PUT", "/v1/sessions/\(sessionId.pathSegment)/babysit", body: RemoteSetBabysitBody(config: config))
+        return response.session
+    }
+
     static func delete(_ sessionId: String) async throws {
         try await APIClient.current()
             .requestVoid("DELETE", "/v1/sessions/\(sessionId.pathSegment)", timeout: APIClient.slowTimeout)
@@ -76,6 +82,21 @@ enum SessionsRepository {
         try await APIClient.current().requestVoid("POST", "/v1/sessions/\(sessionId.pathSegment)/interrupt", timeout: APIClient.slowTimeout)
     }
 
+    static func models(_ sessionId: String, current: RemoteModelChoice?) async throws -> [RemoteModelRow] {
+        var path = "/v1/sessions/\(sessionId.pathSegment)/models"
+        if let current {
+            let value = current.model ?? ""
+            path += "?current=" + (value.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed.subtracting(CharacterSet(charactersIn: "&=+?"))) ?? value)
+        }
+        let response: RemoteModelRowsResponse = try await APIClient.current().request("GET", path, timeout: APIClient.slowTimeout)
+        return response.rows
+    }
+
+    static func setModel(_ sessionId: String, model: String?, resume: Bool) async throws {
+        try await APIClient.current()
+            .requestVoid("POST", "/v1/sessions/\(sessionId.pathSegment)/model", body: RemoteSetSessionModelBody(model: model, resume: resume), timeout: APIClient.slowTimeout)
+    }
+
     static func workspaces() async throws -> [RemoteWorkspace] {
         let response: RemoteWorkspacesResponse = try await APIClient.current().request("GET", "/v1/workspaces")
         return response.workspaces
@@ -89,7 +110,8 @@ enum PermissionsRepository {
         return response.requests
     }
 
-    static func respond(_ requestId: String, decision: RemotePermissionDecision) async throws {
-        try await APIClient.current().requestVoid("POST", "/v1/permissions/\(requestId.pathSegment)", body: decision)
+    static func respond(_ requestId: String, decision: RemotePermissionDecision, switchModel: RemoteModelChoice? = nil) async throws {
+        let body = RemotePermissionDecisionBody(decision: decision, switchModel: switchModel)
+        try await APIClient.current().requestVoid("POST", "/v1/permissions/\(requestId.pathSegment)", body: body)
     }
 }

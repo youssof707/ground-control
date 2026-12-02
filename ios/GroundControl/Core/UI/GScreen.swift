@@ -1,3 +1,4 @@
+import Inject
 import SwiftUI
 
 struct GScreen<Content: View>: View {
@@ -7,6 +8,7 @@ struct GScreen<Content: View>: View {
         self.content = content
     }
 
+    @ObserveInjection var inject
     var body: some View {
         ZStack {
             Theme.Color.bg.ignoresSafeArea()
@@ -14,6 +16,7 @@ struct GScreen<Content: View>: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .gScreenStyle()
+        .enableInjection()
     }
 }
 

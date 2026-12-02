@@ -1,3 +1,4 @@
+import Inject
 import SwiftUI
 
 struct ScheduleDetailScreen: View {
@@ -12,61 +13,65 @@ struct ScheduleDetailScreen: View {
 
     private var schedule: RemoteScheduleSummary? { store.schedule(scheduleId) }
 
+    @ObserveInjection var inject
     var body: some View {
-        let shell = shell
-        VStack(spacing: 0) {
-            topBar
-            if let schedule {
-                run(schedule)
-                    .transition(.opacity)
-            } else if store.loaded {
-                GEmptyState(
-                    icon: GSymbol.schedules,
-                    title: "Scheduled job deleted",
-                    message: "This scheduled job no longer exists on your Mac."
-                ) {
-                    GButton("Back to schedules", icon: GSymbol.chevronLeft) { shell.back() }
-                }
-                .frame(maxHeight: .infinity)
-                .transition(.opacity)
-            } else {
-                GLoadingState(label: "Loading scheduled job")
+        Group {
+            let shell = shell
+            VStack(spacing: 0) {
+                topBar
+                if let schedule {
+                    run(schedule)
+                        .transition(.opacity)
+                } else if store.loaded {
+                    GEmptyState(
+                        icon: GSymbol.schedules,
+                        title: "Scheduled job deleted",
+                        message: "This scheduled job no longer exists on your Mac."
+                    ) {
+                        GButton("Back to schedules", icon: GSymbol.chevronLeft) { shell.back() }
+                    }
                     .frame(maxHeight: .infinity)
                     .transition(.opacity)
+                } else {
+                    GLoadingState(label: "Loading scheduled job")
+                        .frame(maxHeight: .infinity)
+                        .transition(.opacity)
+                }
+            }
+            .animation(Theme.Motion.overlay, value: schedule == nil)
+            .animation(Theme.Motion.overlay, value: schedule?.sessionId)
+            .animation(Theme.Motion.spring, value: error)
+            .task {
+                if !store.loaded { await store.load() }
+                if !sessions.loaded { await sessions.load() }
+                if !permissions.loaded { await permissions.load() }
+            }
+            .task(id: schedule?.sessionId) {
+                guard let sessionId = schedule?.sessionId, sessions.session(sessionId) == nil else { return }
+                await sessions.load()
+            }
+            .gSheet(isPresented: $editOpen, title: "Edit scheduled job") { dismiss in
+                if let schedule {
+                    ScheduleFormSheet(editing: schedule) { _ in dismiss() }
+                }
+            }
+            .gConfirm(
+                isPresented: $confirmDelete,
+                title: "Delete \(schedule?.name ?? "scheduled job")?",
+                message: "It stops running. Its last session stays on your Mac.",
+                confirmLabel: "Delete"
+            ) {
+                guard let schedule else { return }
+                try await store.remove(schedule)
+                GHaptics.success()
+                shell.back()
             }
         }
-        .animation(Theme.Motion.overlay, value: schedule == nil)
-        .animation(Theme.Motion.overlay, value: schedule?.sessionId)
-        .animation(Theme.Motion.spring, value: error)
-        .task {
-            if !store.loaded { await store.load() }
-            if !sessions.loaded { await sessions.load() }
-            if !permissions.loaded { await permissions.load() }
-        }
-        .task(id: schedule?.sessionId) {
-            guard let sessionId = schedule?.sessionId, sessions.session(sessionId) == nil else { return }
-            await sessions.load()
-        }
-        .gSheet(isPresented: $editOpen, title: "Edit scheduled job") { dismiss in
-            if let schedule {
-                ScheduleFormSheet(editing: schedule) { _ in dismiss() }
-            }
-        }
-        .gConfirm(
-            isPresented: $confirmDelete,
-            title: "Delete \(schedule?.name ?? "scheduled job")?",
-            message: "It stops running. Its last session stays on your Mac.",
-            confirmLabel: "Delete"
-        ) {
-            guard let schedule else { return }
-            try await store.remove(schedule)
-            GHaptics.success()
-            shell.back()
-        }
+        .enableInjection()
     }
 
     private var topBar: some View {
-        GTopBar(title: schedule?.name ?? "Scheduled job", subtitle: schedule?.timingLabel) {
+        GTopBar(title: schedule?.name ?? "Scheduled job", subtitle: schedule?.timingLabel, divider: schedule == nil) {
             if let schedule {
                 Menu {
                     if schedule.lastStatus != nil {
@@ -131,7 +136,6 @@ struct ScheduleDetailScreen: View {
                 TimelineView(.periodic(from: .now, by: 30)) { context in
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(spacing: Theme.Space.s2) {
-                            ScheduleStatePill(schedule: schedule, pendingCount: pendingCount(schedule))
                             Text(ScheduleText.next(schedule, now: context.date))
                                 .font(Theme.Font.sm)
                                 .foregroundStyle(Theme.Color.textMute)
@@ -172,8 +176,10 @@ struct ScheduleDetailScreen: View {
             }
         }
         .padding(.horizontal, Theme.Space.s3)
-        .padding(.top, Theme.Space.s2)
-        .padding(.bottom, Theme.Space.s1)
+        .padding(.top, Theme.Space.s1)
+        .padding(.bottom, Theme.Space.s3)
+        .background(Theme.Color.bg)
+        .overlay(alignment: .bottom) { GDivider() }
         .animation(Theme.Motion.spring, value: schedule)
     }
 

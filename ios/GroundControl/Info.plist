@@ -40,6 +40,8 @@
 	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>Ground Control uses the camera to scan the pairing code shown on your Mac.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Ground Control connects to your Mac on the local network.</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>Inter-Light.ttf</string>

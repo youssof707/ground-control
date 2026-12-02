@@ -74,7 +74,7 @@ final class SchedulesStore {
     func apply(_ event: RemoteEvent) {
         switch event {
         case .schedules(let next):
-            schedules = next
+            schedules = keepingOrder(next)
             loaded = true
             error = nil
         case .resync:
@@ -134,6 +134,12 @@ final class SchedulesStore {
         error = nil
         models = nil
         defaults = nil
+    }
+
+    private func keepingOrder(_ next: [RemoteScheduleSummary]) -> [RemoteScheduleSummary] {
+        let position = Dictionary(uniqueKeysWithValues: schedules.enumerated().map { ($1.id, $0) })
+        let known = next.filter { position[$0.id] != nil }.sorted { position[$0.id]! < position[$1.id]! }
+        return known + next.filter { position[$0.id] == nil }
     }
 
     private func upsert(_ schedule: RemoteScheduleSummary) {

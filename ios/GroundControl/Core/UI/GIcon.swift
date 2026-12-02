@@ -1,3 +1,4 @@
+import Inject
 import SwiftUI
 
 enum GSymbol {
@@ -64,8 +65,10 @@ struct GIcon: View {
         self.weight = weight
     }
 
+    @ObserveInjection var inject
     var body: some View {
         Image(systemName: name)
             .font(.system(size: size, weight: weight))
+        .enableInjection()
     }
 }

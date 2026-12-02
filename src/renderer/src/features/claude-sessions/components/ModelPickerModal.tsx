@@ -1,11 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useBackdropDismiss } from "../../../components/useBackdropDismiss";
 import { T } from "../../../design/tokens";
-import {
-	identityMatches,
-	parseModelIdentity,
-	parseOptionIdentity,
-} from "@shared/claude-sessions/sessionModel";
+import { buildModelRows } from "@shared/claude-sessions/modelOptions";
 import { focusComposer } from "../lib/composerActions";
 import {
 	assignModelHotkeys,
@@ -14,77 +10,13 @@ import {
 	type ModelOption,
 } from "../lib/modelOptionsCache";
 
-function cap(s: string): string {
-	return s.charAt(0).toUpperCase() + s.slice(1);
-}
-
-const SYNTHETIC_DEFAULT: ModelOption = {
-	value: undefined,
-	displayName: "Default",
-};
-
-const isDefaultRow = (o: ModelOption) =>
-	o.value === undefined || o.value === "default";
-
-interface Row {
-	key: string;
-	dispatchValue: string | undefined;
-	title: string;
-	subtitle: string | undefined;
-	hotkey: string | null;
-	selected: boolean;
-}
-
 function buildRows(
 	options: ModelOption[],
 	effectiveModel: string | undefined,
-): Row[] {
-	const cliHasDefault = options.some((o) => o.value === "default");
-	const rowsToRender = cliHasDefault ? options : [SYNTHETIC_DEFAULT, ...options];
-
-	const effectiveIdentity = parseModelIdentity(effectiveModel);
-	const rowIdentities = rowsToRender.map((o) =>
-		isDefaultRow(o)
-			? null
-			: parseOptionIdentity(o.value, o.description, o.displayName),
-	);
-
-	let selectedIndex = -1;
-	if (effectiveIdentity === null) {
-		selectedIndex = rowsToRender.findIndex(isDefaultRow);
-	} else {
-		const matches = rowIdentities.flatMap((id, i) =>
-			identityMatches(effectiveIdentity, id) ? [i] : [],
-		);
-		const versioned = matches.filter(
-			(i) => rowIdentities[i]?.major !== undefined,
-		);
-		selectedIndex = (versioned.length > 0 ? versioned : matches)[0] ?? -1;
-	}
-
-	const titled = rowsToRender.map((o, i) => {
-		const identity = rowIdentities[i];
-		const versioned = !isDefaultRow(o) && identity?.major !== undefined;
-		return {
-			option: o,
-			title: versioned && identity ? cap(identity.family) : o.displayName,
-			subtitle: versioned
-				? o.displayName
-				: isDefaultRow(o)
-					? o.description
-					: undefined,
-		};
-	});
-	const hotkeys = assignModelHotkeys(titled.map((t) => t.title));
-
-	return titled.map((t, i) => ({
-		key: t.option.value ?? "__default__",
-		dispatchValue: isDefaultRow(t.option) ? undefined : t.option.value,
-		title: t.title,
-		subtitle: t.subtitle,
-		hotkey: hotkeys[i],
-		selected: i === selectedIndex,
-	}));
+) {
+	const rows = buildModelRows(options, effectiveModel);
+	const hotkeys = assignModelHotkeys(rows.map((r) => r.title));
+	return rows.map((r, i) => ({ ...r, hotkey: hotkeys[i] }));
 }
 
 export function ModelPickerModal({

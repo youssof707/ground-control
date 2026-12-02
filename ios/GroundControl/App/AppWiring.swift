@@ -30,6 +30,7 @@ enum AppWiring {
     static func resetStores() {
         SessionsStore.shared.reset()
         PermissionsStore.shared.reset()
+        ModelSwitchStore.shared.reset()
         SchedulesStore.shared.reset()
     }
 

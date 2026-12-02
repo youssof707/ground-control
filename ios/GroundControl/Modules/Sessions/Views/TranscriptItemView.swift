@@ -1,3 +1,4 @@
+import Inject
 import SwiftUI
 
 struct TranscriptItemView: View {
@@ -5,22 +6,26 @@ struct TranscriptItemView: View {
     let expanded: Bool
     let onToggle: () -> Void
 
+    @ObserveInjection var inject
     var body: some View {
-        switch item.kind {
-        case .user:
-            UserBubble(text: item.text)
-        case .assistant:
-            GMarkdown(item.text)
-                .textSelection(.enabled)
-        case .thinking:
-            ThinkingRow(text: item.text, expanded: expanded, onToggle: onToggle)
-        case .tool:
-            ToolRow(item: item, expanded: expanded, onToggle: onToggle)
-        case .marker:
-            MarkerRow(text: item.text)
-        case .unknown:
-            EmptyView()
+        Group {
+            switch item.kind {
+            case .user:
+                UserBubble(text: item.text)
+            case .assistant:
+                GMarkdown(item.text)
+                    .textSelection(.enabled)
+            case .thinking:
+                ThinkingRow(text: item.text, expanded: expanded, onToggle: onToggle)
+            case .tool:
+                ToolRow(item: item, expanded: expanded, onToggle: onToggle)
+            case .marker:
+                MarkerRow(text: item.text)
+            case .unknown:
+                EmptyView()
+            }
         }
+        .enableInjection()
     }
 
     static func spacing(previous: RemoteTranscriptKind?, current: RemoteTranscriptKind) -> CGFloat {
@@ -112,67 +117,71 @@ struct ToolRunView: View {
         [toolNames, thinking ? "thinking" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
+    @ObserveInjection var inject
     var body: some View {
-        let count = max(calls, 1)
-        let label = count == 1 ? "1 tool call" : "\(count) tool calls"
-        VStack(alignment: .leading, spacing: 5) {
-            Button(action: onToggle) {
-                HStack(spacing: 7) {
-                    GIcon(GSymbol.chevronRight, size: 8.5)
-                        .foregroundStyle(Theme.Color.textFaint)
-                        .rotationEffect(.degrees(expanded ? 90 : 0))
-                        .frame(width: 12)
-                    Text(label)
-                        .font(Theme.Font.mono(11.5))
-                        .foregroundStyle(Theme.Color.textMute)
-                        .lineLimit(1)
-                        .layoutPriority(1)
-                        .contentTransition(.numericText(value: Double(count)))
-                    if !toolNames.isEmpty {
-                        separator
-                        Text(toolNames)
-                            .font(Theme.Font.mono(11.5))
+        Group {
+            let count = max(calls, 1)
+            let label = count == 1 ? "1 tool call" : "\(count) tool calls"
+            VStack(alignment: .leading, spacing: 5) {
+                Button(action: onToggle) {
+                    HStack(spacing: 7) {
+                        GIcon(GSymbol.chevronRight, size: 8.5)
                             .foregroundStyle(Theme.Color.textFaint)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                    }
-                    if thinking {
-                        separator
-                        Text("thinking")
+                            .rotationEffect(.degrees(expanded ? 90 : 0))
+                            .frame(width: 12)
+                        Text(label)
                             .font(Theme.Font.mono(11.5))
-                            .foregroundStyle(Theme.Color.textFaint)
+                            .foregroundStyle(Theme.Color.textMute)
                             .lineLimit(1)
-                            .fixedSize()
                             .layoutPriority(1)
+                            .contentTransition(.numericText(value: Double(count)))
+                        if !toolNames.isEmpty {
+                            separator
+                            Text(toolNames)
+                                .font(Theme.Font.mono(11.5))
+                                .foregroundStyle(Theme.Color.textFaint)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                        }
+                        if thinking {
+                            separator
+                            Text("thinking")
+                                .font(Theme.Font.mono(11.5))
+                                .foregroundStyle(Theme.Color.textFaint)
+                                .lineLimit(1)
+                                .fixedSize()
+                                .layoutPriority(1)
+                        }
+                        if failures > 0 {
+                            Text(failures == 1 ? "1 failed" : "\(failures) failed")
+                                .font(Theme.Font.mono(11.5))
+                                .foregroundStyle(Theme.Color.danger)
+                                .lineLimit(1)
+                                .fixedSize()
+                                .layoutPriority(1)
+                        }
+                        Spacer(minLength: 0)
                     }
-                    if failures > 0 {
-                        Text(failures == 1 ? "1 failed" : "\(failures) failed")
-                            .font(Theme.Font.mono(11.5))
-                            .foregroundStyle(Theme.Color.danger)
-                            .lineLimit(1)
-                            .fixedSize()
-                            .layoutPriority(1)
-                    }
-                    Spacer(minLength: 0)
+                    .frame(minHeight: 28)
+                    .contentShape(Rectangle())
                 }
-                .frame(minHeight: 28)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(GPressStyle(pressedOpacity: 0.6))
-            .accessibilityLabel(preview.isEmpty ? label : "\(label), \(preview)")
-            .accessibilityValue(expanded ? "Expanded" : "Collapsed")
-            .animation(Theme.Motion.spring, value: count)
-            if expanded {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                        TranscriptItemView(item: item, expanded: isExpanded(item.id)) { onToggleItem(item.id) }
-                            .padding(.top, index > 0 ? TranscriptItemView.spacing(previous: items[index - 1].kind, current: item.kind) : 0)
+                .buttonStyle(GPressStyle(pressedOpacity: 0.6))
+                .accessibilityLabel(preview.isEmpty ? label : "\(label), \(preview)")
+                .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+                .animation(Theme.Motion.spring, value: count)
+                if expanded {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                            TranscriptItemView(item: item, expanded: isExpanded(item.id)) { onToggleItem(item.id) }
+                                .padding(.top, index > 0 ? TranscriptItemView.spacing(previous: items[index - 1].kind, current: item.kind) : 0)
+                        }
                     }
+                    .transition(.opacity.combined(with: .offset(y: -4)))
                 }
-                .transition(.opacity.combined(with: .offset(y: -4)))
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .enableInjection()
     }
 
     private var separator: some View {
@@ -200,36 +209,40 @@ private struct UserBubble: View {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    @ObserveInjection var inject
     var body: some View {
-        let images = imageCount
-        let prose = prose
-        VStack(alignment: .trailing, spacing: 6) {
-            if images > 0 {
-                HStack(spacing: 5) {
-                    GIcon(GSymbol.photo, size: 10, weight: .medium)
-                    Text(images == 1 ? "1 image" : "\(images) images")
-                        .font(Theme.Font.make(.sm, .medium))
+        Group {
+            let images = imageCount
+            let prose = prose
+            VStack(alignment: .trailing, spacing: 6) {
+                if images > 0 {
+                    HStack(spacing: 5) {
+                        GIcon(GSymbol.photo, size: 10, weight: .medium)
+                        Text(images == 1 ? "1 image" : "\(images) images")
+                            .font(Theme.Font.make(.sm, .medium))
+                    }
+                    .foregroundStyle(Theme.Color.textDim)
+                    .accessibilityElement(children: .combine)
                 }
-                .foregroundStyle(Theme.Color.textDim)
-                .accessibilityElement(children: .combine)
+                if !prose.isEmpty {
+                    Text(prose)
+                        .font(Theme.Font.base)
+                        .foregroundStyle(Theme.Color.text)
+                        .lineSpacing(4)
+                        .textSelection(.enabled)
+                }
             }
-            if !prose.isEmpty {
-                Text(prose)
-                    .font(Theme.Font.base)
-                    .foregroundStyle(Theme.Color.text)
-                    .lineSpacing(4)
-                    .textSelection(.enabled)
-            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(Theme.Color.surfaceHi, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.Radius.card)
+                    .strokeBorder(Theme.Color.border, lineWidth: Theme.Layout.hairline)
+            )
+            .padding(.leading, 44)
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(Theme.Color.surfaceHi, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.Radius.card)
-                .strokeBorder(Theme.Color.border, lineWidth: Theme.Layout.hairline)
-        )
-        .padding(.leading, 44)
-        .frame(maxWidth: .infinity, alignment: .trailing)
+        .enableInjection()
     }
 }
 
@@ -238,6 +251,7 @@ private struct ThinkingRow: View {
     let expanded: Bool
     let onToggle: () -> Void
 
+    @ObserveInjection var inject
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Button(action: onToggle) {
@@ -270,6 +284,7 @@ private struct ThinkingRow: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .enableInjection()
     }
 }
 
@@ -286,58 +301,62 @@ private struct ToolRow: View {
         hasDetail ? item.text : [item.toolName, item.toolSummary].compactMap { $0 }.joined(separator: " ")
     }
 
+    @ObserveInjection var inject
     var body: some View {
-        let failed = item.failed
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.button)
-        VStack(alignment: .leading, spacing: 0) {
-            Button(action: { if hasDetail { onToggle() } }) {
-                HStack(spacing: 7) {
-                    GIcon(failed ? "xmark.octagon" : ToolRow.icon(item.toolName), size: 10, weight: .medium)
-                        .foregroundStyle(failed ? Theme.Color.danger : Theme.Color.textMute)
-                        .frame(width: 14)
-                    Text(item.toolName ?? "Tool")
-                        .font(Theme.Font.mono(11.5, .semibold))
-                        .foregroundStyle(failed ? Theme.Color.danger : Theme.Color.textDim)
-                        .lineLimit(1)
-                        .layoutPriority(1)
-                    if let summary = item.toolSummary, !summary.isEmpty {
-                        Text(summary)
-                            .font(Theme.Font.mono(11.5))
-                            .foregroundStyle(failed ? Theme.Color.danger.opacity(0.8) : Theme.Color.textMute)
+        Group {
+            let failed = item.failed
+            let shape = RoundedRectangle(cornerRadius: Theme.Radius.button)
+            VStack(alignment: .leading, spacing: 0) {
+                Button(action: { if hasDetail { onToggle() } }) {
+                    HStack(spacing: 7) {
+                        GIcon(failed ? "xmark.octagon" : ToolRow.icon(item.toolName), size: 10, weight: .medium)
+                            .foregroundStyle(failed ? Theme.Color.danger : Theme.Color.textMute)
+                            .frame(width: 14)
+                        Text(item.toolName ?? "Tool")
+                            .font(Theme.Font.mono(11.5, .semibold))
+                            .foregroundStyle(failed ? Theme.Color.danger : Theme.Color.textDim)
                             .lineLimit(1)
-                            .truncationMode(.middle)
+                            .layoutPriority(1)
+                        if let summary = item.toolSummary, !summary.isEmpty {
+                            Text(summary)
+                                .font(Theme.Font.mono(11.5))
+                                .foregroundStyle(failed ? Theme.Color.danger.opacity(0.8) : Theme.Color.textMute)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                        Spacer(minLength: 0)
+                        if hasDetail {
+                            GIcon(expanded ? GSymbol.chevronUp : GSymbol.chevronDown, size: 8)
+                                .foregroundStyle(Theme.Color.textFaint)
+                        }
                     }
-                    Spacer(minLength: 0)
-                    if hasDetail {
-                        GIcon(expanded ? GSymbol.chevronUp : GSymbol.chevronDown, size: 8)
-                            .foregroundStyle(Theme.Color.textFaint)
+                    .padding(.horizontal, 10)
+                    .frame(minHeight: 30)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(GPressStyle(pressedOpacity: hasDetail ? 0.6 : 1))
+                .contentShape(.contextMenuPreview, shape)
+                .contextMenu {
+                    GCopyMenuItem(text: copyText)
+                }
+                if expanded && hasDetail {
+                    GDivider()
+                    GFitScroll(maxHeight: 240, indicators: true) {
+                        Text(item.text)
+                            .font(Theme.Font.mono(11))
+                            .foregroundStyle(failed ? Theme.Color.danger : Theme.Color.textDim)
+                            .lineSpacing(2)
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(10)
                     }
                 }
-                .padding(.horizontal, 10)
-                .frame(minHeight: 30)
-                .contentShape(Rectangle())
             }
-            .buttonStyle(GPressStyle(pressedOpacity: hasDetail ? 0.6 : 1))
-            .contentShape(.contextMenuPreview, shape)
-            .contextMenu {
-                GCopyMenuItem(text: copyText)
-            }
-            if expanded && hasDetail {
-                GDivider()
-                GFitScroll(maxHeight: 240, indicators: true) {
-                    Text(item.text)
-                        .font(Theme.Font.mono(11))
-                        .foregroundStyle(failed ? Theme.Color.danger : Theme.Color.textDim)
-                        .lineSpacing(2)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(10)
-                }
-            }
+            .background(failed ? Theme.Color.dangerSoft : Theme.Color.surfaceLow, in: shape)
+            .overlay(shape.strokeBorder(failed ? Theme.Color.dangerBorder : Theme.Color.borderSoft, lineWidth: Theme.Layout.hairline))
+            .clipShape(shape)
         }
-        .background(failed ? Theme.Color.dangerSoft : Theme.Color.surfaceLow, in: shape)
-        .overlay(shape.strokeBorder(failed ? Theme.Color.dangerBorder : Theme.Color.borderSoft, lineWidth: Theme.Layout.hairline))
-        .clipShape(shape)
+        .enableInjection()
     }
 
     static func icon(_ name: String?) -> String {
@@ -357,6 +376,7 @@ private struct ToolRow: View {
 private struct MarkerRow: View {
     let text: String
 
+    @ObserveInjection var inject
     var body: some View {
         HStack(spacing: Theme.Space.s3) {
             Rectangle().fill(Theme.Color.borderSoft).frame(height: Theme.Layout.hairline)
@@ -368,17 +388,20 @@ private struct MarkerRow: View {
             Rectangle().fill(Theme.Color.borderSoft).frame(height: Theme.Layout.hairline)
         }
         .frame(maxWidth: .infinity)
+        .enableInjection()
     }
 }
 
 private struct GCopyMenuItem: View {
     let text: String
 
+    @ObserveInjection var inject
     var body: some View {
         Button {
             UIPasteboard.general.string = text
         } label: {
             Label("Copy", systemImage: GSymbol.copy)
         }
+        .enableInjection()
     }
 }

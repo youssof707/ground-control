@@ -1,3 +1,4 @@
+import Inject
 import SwiftUI
 
 enum GIconButtonSize { case sm, md }
@@ -39,6 +40,7 @@ struct GIconButton: View {
 
     private var busy: Bool { loading || tracking }
 
+    @ObserveInjection var inject
     var body: some View {
         Button(action: run) {
             if busy {
@@ -51,6 +53,7 @@ struct GIconButton: View {
         .disabled(disabled || busy)
         .animation(Theme.Motion.fast, value: busy)
         .accessibilityLabel(label)
+        .enableInjection()
     }
 
     private func run() {

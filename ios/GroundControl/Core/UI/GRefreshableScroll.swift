@@ -1,3 +1,4 @@
+import Inject
 import SwiftUI
 
 struct GRefreshableScroll<Content: View>: View {
@@ -11,6 +12,7 @@ struct GRefreshableScroll<Content: View>: View {
         self.content = content
     }
 
+    @ObserveInjection var inject
     var body: some View {
         ScrollView {
             content()
@@ -22,5 +24,6 @@ struct GRefreshableScroll<Content: View>: View {
         }
         .scrollBounceBehavior(.always, axes: .vertical)
         .refreshable { await action() }
+        .enableInjection()
     }
 }

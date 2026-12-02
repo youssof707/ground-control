@@ -1,3 +1,4 @@
+import Inject
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
@@ -9,6 +10,7 @@ struct GPasteTextView: View {
     var lines: ClosedRange<Int> = 1...6
     var onPasteImages: ([Data]) -> Void
 
+    @ObserveInjection var inject
     var body: some View {
         GPasteTextViewRepresentable(text: $text, focused: $focused, lines: lines, onPasteImages: onPasteImages)
             .overlay(alignment: .topLeading) {
@@ -22,6 +24,7 @@ struct GPasteTextView: View {
                 }
             }
             .accessibilityLabel(placeholder)
+        .enableInjection()
     }
 }
 

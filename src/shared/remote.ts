@@ -40,11 +40,17 @@ export const RemoteSessionSummarySchema = z.object({
 	cwd: z.string(),
 	folderName: z.string(),
 	model: z.string().nullable(),
+	displayedModel: z.string().nullable(),
+	modelPending: z.boolean(),
+	contextTokens: z.number().nullable(),
+	usage: z.object({ input: z.number(), output: z.number() }).nullable(),
 	updatedAt: z.number(),
 	pendingPermissions: z.number(),
+	backgroundTasks: z.number(),
 	isScheduled: z.boolean(),
 	group: RemoteSessionGroupSchema.nullable(),
 	worktree: RemoteSessionWorktreeSchema.nullable(),
+	babysit: BabysitConfigSchema.nullable(),
 });
 export type RemoteSessionSummary = z.infer<typeof RemoteSessionSummarySchema>;
 
@@ -162,10 +168,17 @@ export const RemoteStartSessionBodySchema = z
 	});
 export type RemoteStartSessionBody = z.infer<typeof RemoteStartSessionBodySchema>;
 
+const RemoteModelChoiceSchema = z.object({
+	model: z.string().min(1).max(200).nullable(),
+});
+
+export type RemoteModelChoice = z.infer<typeof RemoteModelChoiceSchema>;
+
 export const RemoteSendMessageBodySchema = z
 	.object({
 		text: z.string().max(100_000).default(""),
 		images: z.array(RemoteImageAttachmentSchema).max(REMOTE_MAX_IMAGES).default([]),
+		switchModel: RemoteModelChoiceSchema.optional(),
 	})
 	.refine((body) => body.text.trim().length > 0 || body.images.length > 0, {
 		message: "Message is empty",
@@ -195,6 +208,7 @@ export interface QueueEnqueuePayload {
 	text: string;
 	images: RemoteImageAttachment[];
 	queuedAt: number;
+	switchModel?: RemoteModelChoice;
 }
 
 export interface QueueCancelPayload {
@@ -232,14 +246,20 @@ export const RemoteRenameSessionBodySchema = z.object({
 export type RemoteRenameSessionBody = z.infer<typeof RemoteRenameSessionBodySchema>;
 export type RemoteSendMessageBody = z.infer<typeof RemoteSendMessageBodySchema>;
 
+export const RemoteSetSessionModelBodySchema = RemoteModelChoiceSchema.extend({
+	resume: z.boolean().default(false),
+});
+
 export const RemotePermissionDecisionBodySchema = z.discriminatedUnion("behavior", [
 	z.object({
 		behavior: z.literal("allow"),
 		answers: z.record(z.string(), z.string()).optional(),
+		switchModel: RemoteModelChoiceSchema.optional(),
 	}),
 	z.object({
 		behavior: z.literal("deny"),
 		message: z.string().max(2000).optional(),
+		switchModel: RemoteModelChoiceSchema.optional(),
 	}),
 ]);
 export type RemotePermissionDecisionBody = z.infer<
@@ -248,6 +268,10 @@ export type RemotePermissionDecisionBody = z.infer<
 
 export const RemoteSetScheduleEnabledBodySchema = z.object({
 	enabled: z.boolean(),
+});
+
+export const RemoteSetSessionBabysitBodySchema = z.object({
+	config: BabysitConfigSchema.nullable(),
 });
 
 export const RemoteSetScheduleAlwaysShowBodySchema = z.object({
@@ -273,6 +297,14 @@ export const RemoteModelSchema = z.object({
 	description: z.string(),
 });
 export type RemoteModel = z.infer<typeof RemoteModelSchema>;
+
+export const RemoteModelRowSchema = z.object({
+	value: z.string().nullable(),
+	title: z.string(),
+	subtitle: z.string().nullable(),
+	selected: z.boolean(),
+});
+export type RemoteModelRow = z.infer<typeof RemoteModelRowSchema>;
 
 export interface RemoteScheduleDefaults {
 	defaultModel: string | null;

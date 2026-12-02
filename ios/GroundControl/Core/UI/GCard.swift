@@ -1,3 +1,4 @@
+import Inject
 import SwiftUI
 
 enum GCardPadding { case none, sm, md }
@@ -36,37 +37,41 @@ struct GCard<Actions: View, Content: View>: View {
         }
     }
 
+    @ObserveInjection var inject
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.card)
-        VStack(spacing: 0) {
-            if title != nil || hasActions {
-                HStack(spacing: Theme.Space.s2) {
-                    if let title {
-                        Text(title)
-                            .font(Theme.Font.make(.xs, .semibold))
-                            .tracking(0.8)
-                            .textCase(.uppercase)
-                            .foregroundStyle(Theme.Color.textMute)
-                            .lineLimit(1)
+        Group {
+            let shape = RoundedRectangle(cornerRadius: Theme.Radius.card)
+            VStack(spacing: 0) {
+                if title != nil || hasActions {
+                    HStack(spacing: Theme.Space.s2) {
+                        if let title {
+                            Text(title)
+                                .font(Theme.Font.make(.xs, .semibold))
+                                .tracking(0.8)
+                                .textCase(.uppercase)
+                                .foregroundStyle(Theme.Color.textMute)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                        actions
                     }
-                    Spacer(minLength: 0)
-                    actions
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 40)
+                    .overlay(alignment: .bottom) {
+                        Rectangle().fill(Theme.Color.borderSoft).frame(height: Theme.Layout.hairline)
+                    }
                 }
-                .padding(.horizontal, 14)
-                .frame(minHeight: 40)
-                .overlay(alignment: .bottom) {
-                    Rectangle().fill(Theme.Color.borderSoft).frame(height: Theme.Layout.hairline)
-                }
+                content
+                    .padding(inset)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            content
-                .padding(inset)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.Color.surface, in: shape)
+            .overlay(shape.strokeBorder(tone ?? Theme.Color.border, lineWidth: Theme.Layout.hairline))
+            .clipShape(shape)
+            .opacity(busy ? 0.6 : 1)
+            .animation(Theme.Motion.fast, value: busy)
         }
-        .background(Theme.Color.surface, in: shape)
-        .overlay(shape.strokeBorder(tone ?? Theme.Color.border, lineWidth: Theme.Layout.hairline))
-        .clipShape(shape)
-        .opacity(busy ? 0.6 : 1)
-        .animation(Theme.Motion.fast, value: busy)
+        .enableInjection()
     }
 }
 
@@ -83,8 +88,10 @@ extension GCard where Actions == EmptyView {
 }
 
 struct GDivider: View {
+    @ObserveInjection var inject
     var body: some View {
         Rectangle().fill(Theme.Color.borderSoft).frame(height: Theme.Layout.hairline)
+        .enableInjection()
     }
 }
 

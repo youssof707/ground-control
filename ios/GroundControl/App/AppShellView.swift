@@ -1,3 +1,4 @@
+import Inject
 import SwiftUI
 import Observation
 
@@ -65,27 +66,33 @@ final class ShellModel {
 struct AppShellView: View {
     @State private var shell = ShellModel()
 
+    @ObserveInjection var inject
     var body: some View {
         ShellStack()
             .gOverlayHost()
             .environment(shell)
             .gScreenStyle()
+        .enableInjection()
     }
 }
 
 private struct ShellStack: View {
     @Environment(ShellModel.self) private var shell
 
+    @ObserveInjection var inject
     var body: some View {
-        @Bindable var shell = shell
-        NavigationStack(path: $shell.path) {
-            ShellPage { ShellPager() }
-                .background(GNavProbe().frame(width: 0, height: 0))
-                .navigationDestination(for: ShellRoute.self) { route in
-                    ShellPage { destination(route) }
-                        .environment(\.gPushed, true)
-                }
+        Group {
+            @Bindable var shell = shell
+            NavigationStack(path: $shell.path) {
+                ShellPage { ShellPager() }
+                    .background(GNavProbe().frame(width: 0, height: 0))
+                    .navigationDestination(for: ShellRoute.self) { route in
+                        ShellPage { destination(route) }
+                            .environment(\.gPushed, true)
+                    }
+            }
         }
+        .enableInjection()
     }
 
     @ViewBuilder
@@ -106,6 +113,7 @@ private struct ShellPager: View {
     @State private var schedules = SchedulesStore.shared
     @State private var barHeight: CGFloat = 0
 
+    @ObserveInjection var inject
     var body: some View {
         GeometryReader { proxy in
             let insets = proxy.safeAreaInsets
@@ -125,6 +133,7 @@ private struct ShellPager: View {
             )
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
         }
+        .enableInjection()
     }
 
     private func pager(page: CGSize, insets: EdgeInsets) -> some View {
@@ -233,10 +242,12 @@ private struct GSystemTabBar: UIViewRepresentable {
 private struct ShellPage<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
+    @ObserveInjection var inject
     var body: some View {
         content()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Theme.Color.bg.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
+        .enableInjection()
     }
 }

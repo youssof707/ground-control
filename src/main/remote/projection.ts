@@ -11,6 +11,11 @@ import type {
 	SessionMessage,
 } from "../../shared/schemas/claude_session";
 import type { Schedule, ScheduleGroup } from "../../shared/schemas/schedules";
+import { deriveDisplayedModel } from "../../shared/claude-sessions/sessionModel";
+import {
+	estimateUsageFromTranscript,
+	usageTotal,
+} from "../../shared/claude-sessions/sessionUsage";
 import { formatScheduleKind } from "../../shared/scheduleFormat";
 import type {
 	RemotePermissionKind,
@@ -216,9 +221,17 @@ export function summarizeSession(
 	session: ClaudeSession & { messages?: SessionMessage[] },
 	pendingPermissions: number,
 	placement: SessionPlacement = { group: null, worktree: null },
+	backgroundTasks = 0,
+	babysit: RemoteSessionSummary["babysit"] = null,
 ): RemoteSessionSummary {
 	const messages = Array.isArray(session.messages) ? session.messages : [];
 	const lastTs = messages.length > 0 ? messages[messages.length - 1].ts : undefined;
+	const displayed = deriveDisplayedModel({
+		messages,
+		model: session.model,
+		modelChangedAt: session.modelChangedAt,
+	});
+	const usage = session.usage ?? estimateUsageFromTranscript(messages);
 	return {
 		id: session.id,
 		title: session.title || "Untitled session",
@@ -227,11 +240,17 @@ export function summarizeSession(
 		cwd: session.cwd,
 		folderName: folderNameOf(session.cwd),
 		model: session.model ?? null,
+		displayedModel: displayed.model ?? null,
+		modelPending: displayed.pending,
+		contextTokens: session.contextTokens ?? null,
+		usage: usageTotal(usage) > 0 ? usage : null,
 		updatedAt: Math.max(lastTs ?? 0, session.finishedAt ?? 0, session.createdAt),
 		pendingPermissions,
+		backgroundTasks,
 		isScheduled: !!session.scheduleId,
 		group: placement.group,
 		worktree: placement.worktree,
+		babysit,
 	};
 }
 

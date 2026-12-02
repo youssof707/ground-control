@@ -1,3 +1,4 @@
+import Inject
 import SwiftUI
 
 struct GSwitch: View {
@@ -21,6 +22,7 @@ struct GSwitch: View {
 
     private var value: Bool { shown ?? isOn }
 
+    @ObserveInjection var inject
     var body: some View {
         Toggle("", isOn: Binding(get: { value }, set: commit))
             .labelsHidden()
@@ -28,6 +30,7 @@ struct GSwitch: View {
             .tint(Theme.Color.accent)
             .disabled(disabled)
             .allowsHitTesting(!inFlight)
+        .enableInjection()
     }
 
     private func commit(_ next: Bool) {

@@ -1,3 +1,4 @@
+import Inject
 import SwiftUI
 
 struct SettingsScreen: View {
@@ -8,6 +9,7 @@ struct SettingsScreen: View {
     @State private var confirmUnpair = false
     @Environment(ShellModel.self) private var shell
 
+    @ObserveInjection var inject
     var body: some View {
         VStack(spacing: 0) {
             GTopBar(title: "Settings")
@@ -39,6 +41,7 @@ struct SettingsScreen: View {
             EventStream.shared.stop()
             pairing.unpair()
         }
+        .enableInjection()
     }
 
     private func macCard(_ current: Pairing) -> some View {

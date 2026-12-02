@@ -1,9 +1,11 @@
+import Inject
 import SwiftUI
 
 struct RootView: View {
     @State private var pairing = PairingStore.shared
     @Environment(\.scenePhase) private var scenePhase
 
+    @ObserveInjection var inject
     var body: some View {
         GScreen {
             ZStack {
@@ -33,6 +35,7 @@ struct RootView: View {
             default: break
             }
         }
+        .enableInjection()
     }
 
     private func syncStream() {

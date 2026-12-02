@@ -42,6 +42,8 @@ export function buildRemoteDeps(runtime: SessionsRuntime): RemoteDeps {
 		getGroup: (id) => groupsStore.get(id),
 		getWorktree: (id) => worktreesStore.get(id),
 		renameSession: (id, title) => runtime.renameSession(id, title),
+		babysitOf: (id) => runtime.babysitter.get(id) ?? null,
+		setBabysit: (id, config) => runtime.setBabysit(id, config),
 		deleteSession: (id) => runtime.deleteSession(id),
 		listDeletedSessions: () => recentlyDeleted.list(),
 		restoreDeletedSession: async (entryId) =>
@@ -79,8 +81,8 @@ export function buildRemoteDeps(runtime: SessionsRuntime): RemoteDeps {
 				defaultCwd: settings.lastUsedWorkspace ?? null,
 			};
 		},
-		listModels: async () =>
-			(await runtime.manager.supportedModels()).map((m) => ({
+		listModels: async (sessionId) =>
+			(await runtime.manager.supportedModels(sessionId)).map((m) => ({
 				value: m.value,
 				displayName: m.displayName,
 				description: m.description,

@@ -1,3 +1,4 @@
+import Inject
 import SwiftUI
 
 struct GOption<Value: Hashable>: Identifiable {
@@ -25,6 +26,7 @@ struct GSegmented<Value: Hashable>: View {
         self.options = options
     }
 
+    @ObserveInjection var inject
     var body: some View {
         HStack(spacing: 2) {
             ForEach(options) { option in
@@ -67,5 +69,6 @@ struct GSegmented<Value: Hashable>: View {
                 .strokeBorder(Theme.Color.borderSoft, lineWidth: Theme.Layout.hairline)
         )
         .animation(Theme.Motion.spring, value: selection)
+        .enableInjection()
     }
 }

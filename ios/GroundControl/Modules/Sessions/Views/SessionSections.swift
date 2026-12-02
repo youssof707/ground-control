@@ -1,3 +1,4 @@
+import Inject
 import SwiftUI
 
 struct SessionSection: Identifiable, Hashable {
@@ -99,63 +100,81 @@ extension RemoteSectionColor {
     }
 }
 
-struct SessionSectionHeader: View {
-    let section: SessionSection
-    let collapsed: Bool
-    let onToggle: () -> Void
-    var onNew: ((String) -> Void)?
+struct SectionCard<Content: View>: View {
+    @ViewBuilder let content: Content
 
-    private var icon: String {
-        switch section.kind {
-        case .folder: GSymbol.folder
-        case .worktree: GSymbol.branch
-        case .group: GSymbol.group
-        }
-    }
-
+    @ObserveInjection var inject
     var body: some View {
-        let tint = section.color.label
+        VStack(spacing: 0) { content }
+            .background(Theme.Color.surface)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(Theme.Color.borderSoft, lineWidth: 1)
+            )
+        .enableInjection()
+    }
+}
+
+struct SectionCardHeader: View {
+    let title: String
+    let count: Int
+    let collapsed: Bool
+    let tone: GTone?
+    let onToggle: () -> Void
+    var newLabel: String?
+    var onNew: (() -> Void)?
+
+    @ObserveInjection var inject
+    var body: some View {
         HStack(spacing: Theme.Space.s1) {
-            toggle(tint: tint)
-            if let onNew, let cwd = section.cwd {
-                GIconButton(GSymbol.plus, label: "New session in \(section.title)", size: .sm) { onNew(cwd) }
+            toggle
+            if !collapsed, let onNew, let newLabel {
+                GIconButton(GSymbol.plus, label: newLabel, size: .sm) { onNew() }
+                    .transition(.opacity)
             }
         }
+        .padding(.leading, 14)
+        .padding(.trailing, collapsed || onNew == nil ? 16 : 6)
+        .frame(minHeight: 50)
+        .background(Theme.Color.surface)
+        .animation(Theme.Motion.spring, value: collapsed)
+        .enableInjection()
     }
 
-    private func toggle(tint: Color) -> some View {
+    private var toggle: some View {
         Button(action: onToggle) {
-            HStack(spacing: 7) {
-                GIcon(GSymbol.chevronRight, size: 9)
-                    .foregroundStyle(Theme.Color.textFaint)
+            HStack(spacing: 10) {
+                GIcon(GSymbol.chevronRight, size: 10, weight: .semibold)
+                    .foregroundStyle(Theme.Color.textMute)
                     .rotationEffect(.degrees(collapsed ? 0 : 90))
-                    .frame(width: 12)
-                GIcon(icon, size: 10.5, weight: .medium)
-                    .foregroundStyle(tint)
-                Text(section.title)
-                    .font(Theme.Font.make(.sm, .semibold))
-                    .foregroundStyle(tint)
+                    .frame(width: 11)
+                Text(title)
+                    .font(Theme.Font.of(15, .semibold))
+                    .foregroundStyle(Theme.Color.text)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                Spacer(minLength: Theme.Space.s2)
-                if collapsed && section.running > 0 {
-                    HStack(spacing: 5) {
-                        GTypingDots(color: Theme.Color.ok)
-                            .scaleEffect(0.8)
-                        Text("\(section.running) running")
-                            .font(Theme.Font.make(.xs, .medium))
-                            .foregroundStyle(Theme.Color.ok)
-                    }
-                    .transition(.opacity)
-                }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                countChip
             }
-            .padding(.horizontal, Theme.Space.s1)
-            .frame(minHeight: 32)
+            .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
         }
         .buttonStyle(GPressStyle(pressedOpacity: 0.6))
-        .accessibilityLabel(section.title)
+        .accessibilityLabel(title)
         .accessibilityValue(collapsed ? "Collapsed" : "Expanded")
-        .animation(Theme.Motion.spring, value: collapsed)
+    }
+
+    private var countChip: some View {
+        let tinted = collapsed ? tone : nil
+        return Text("\(count)")
+            .font(Theme.Font.make(.sm, .semibold))
+            .foregroundStyle(tinted?.fg ?? Theme.Color.textMute)
+            .monospacedDigit()
+            .frame(minWidth: 22)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(tinted?.soft ?? Theme.Color.surfaceHi, in: Capsule())
+            .contentTransition(.numericText(value: Double(count)))
     }
 }

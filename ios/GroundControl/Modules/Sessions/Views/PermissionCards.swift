@@ -1,3 +1,4 @@
+import Inject
 import SwiftUI
 
 struct PermissionCard: View {
@@ -11,12 +12,16 @@ struct PermissionCard: View {
         return request.kind
     }
 
+    @ObserveInjection var inject
     var body: some View {
-        switch kind {
-        case .tool: ToolPermissionCard(request: request, position: position, maxBodyHeight: maxBodyHeight)
-        case .plan: PlanApprovalCard(request: request, position: position, maxBodyHeight: maxBodyHeight)
-        case .question: QuestionCard(request: request, position: position, maxBodyHeight: maxBodyHeight)
+        Group {
+            switch kind {
+            case .tool: ToolPermissionCard(request: request, position: position, maxBodyHeight: maxBodyHeight)
+            case .plan: PlanApprovalCard(request: request, position: position, maxBodyHeight: maxBodyHeight)
+            case .question: QuestionCard(request: request, position: position, maxBodyHeight: maxBodyHeight)
+            }
         }
+        .enableInjection()
     }
 }
 
@@ -26,37 +31,42 @@ private struct CardShell<Header: View, Content: View, Footer: View>: View {
     @ViewBuilder let content: () -> Content
     @ViewBuilder let footer: () -> Footer
 
+    @ObserveInjection var inject
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.card)
-        VStack(spacing: 0) {
-            header()
-                .padding(.horizontal, 14)
-                .padding(.vertical, 11)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(alignment: .bottom) { GDivider() }
-            content()
-            footer()
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .overlay(alignment: .top) { GDivider() }
-        }
-        .background(Theme.Color.surface, in: shape)
-        .clipShape(shape)
-        .overlay(shape.strokeBorder(emphasized ? Theme.Color.warn : Theme.Color.warnBorder, lineWidth: emphasized ? 1.5 : 1))
-        .background {
-            if emphasized {
-                RoundedRectangle(cornerRadius: Theme.Radius.card + 3)
-                    .fill(Theme.Color.warnSoft)
-                    .padding(-3)
+        Group {
+            let shape = RoundedRectangle(cornerRadius: Theme.Radius.card)
+            VStack(spacing: 0) {
+                header()
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 11)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .overlay(alignment: .bottom) { GDivider() }
+                content()
+                footer()
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .overlay(alignment: .top) { GDivider() }
             }
+            .background(Theme.Color.surface, in: shape)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(emphasized ? Theme.Color.warn : Theme.Color.warnBorder, lineWidth: emphasized ? 1.5 : 1))
+            .background {
+                if emphasized {
+                    RoundedRectangle(cornerRadius: Theme.Radius.card + 3)
+                        .fill(Theme.Color.warnSoft)
+                        .padding(-3)
+                }
+            }
+            .gShadow(Theme.Shadow.md)
         }
-        .gShadow(Theme.Shadow.md)
+        .enableInjection()
     }
 }
 
 private struct CardIcon: View {
     let symbol: String
 
+    @ObserveInjection var inject
     var body: some View {
         GIcon(symbol, size: 10.5)
             .foregroundStyle(Theme.Color.warn)
@@ -66,18 +76,23 @@ private struct CardIcon: View {
                 RoundedRectangle(cornerRadius: Theme.Radius.sm)
                     .strokeBorder(Theme.Color.warnBorder, lineWidth: Theme.Layout.hairline)
             )
+        .enableInjection()
     }
 }
 
 private struct PositionLabel: View {
     let position: (Int, Int)?
 
+    @ObserveInjection var inject
     var body: some View {
-        if let position {
-            Text("\(position.0) of \(position.1)")
-                .font(Theme.Font.mono(11))
-                .foregroundStyle(Theme.Color.textMute)
+        Group {
+            if let position {
+                Text("\(position.0) of \(position.1)")
+                    .font(Theme.Font.mono(11))
+                    .foregroundStyle(Theme.Color.textMute)
+            }
         }
+        .enableInjection()
     }
 }
 
@@ -106,6 +121,7 @@ private struct ToolPermissionCard: View {
     @State private var busy: String?
     @State private var error: String?
 
+    @ObserveInjection var inject
     var body: some View {
         CardShell {
             HStack(spacing: 10) {
@@ -155,6 +171,7 @@ private struct ToolPermissionCard: View {
                 }
             }
         }
+        .enableInjection()
     }
 
     private func act(_ key: String, _ decision: RemotePermissionDecision) async throws {
@@ -180,6 +197,7 @@ private struct PlanApprovalCard: View {
         (request.input["plan"]?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    @ObserveInjection var inject
     var body: some View {
         CardShell(emphasized: true) {
             VStack(alignment: .leading, spacing: 4) {
@@ -230,6 +248,7 @@ private struct PlanApprovalCard: View {
                 }
             }
         }
+        .enableInjection()
     }
 
     private func act(_ key: String, _ decision: RemotePermissionDecision) async throws {
@@ -296,53 +315,57 @@ private struct QuestionCard: View {
         }
     }
 
+    @ObserveInjection var inject
     var body: some View {
-        let list = questions
-        CardShell {
-            HStack(spacing: 10) {
-                CardIcon(symbol: GSymbol.question)
-                Text("Claude is asking")
-                    .font(Theme.Font.of(12.5, .medium))
-                    .foregroundStyle(Theme.Color.text)
-                if list.count > 1 {
-                    GPill("\(list.count) questions", tone: .warn)
-                } else if let header = list.first?.header, !header.isEmpty {
-                    GPill(header, tone: .warn)
-                }
-                Spacer(minLength: 0)
-                PositionLabel(position: position)
-            }
-        } content: {
-            VStack(alignment: .leading, spacing: 0) {
-                GFitScroll(maxHeight: maxBodyHeight, indicators: true) {
-                    VStack(alignment: .leading, spacing: 18) {
-                        if list.isEmpty {
-                            Text("Claude didn't include any questions.")
-                                .font(Theme.Font.md)
-                                .foregroundStyle(Theme.Color.textFaint)
-                        }
-                        ForEach(Array(list.enumerated()), id: \.element.question) { index, q in
-                            questionView(q, index: list.count > 1 ? index + 1 : nil)
-                        }
+        Group {
+            let list = questions
+            CardShell {
+                HStack(spacing: 10) {
+                    CardIcon(symbol: GSymbol.question)
+                    Text("Claude is asking")
+                        .font(Theme.Font.of(12.5, .medium))
+                        .foregroundStyle(Theme.Color.text)
+                    if list.count > 1 {
+                        GPill("\(list.count) questions", tone: .warn)
+                    } else if let header = list.first?.header, !header.isEmpty {
+                        GPill(header, tone: .warn)
                     }
-                    .padding(14)
+                    Spacer(minLength: 0)
+                    PositionLabel(position: position)
                 }
-                if error != nil {
-                    GInlineError(error)
-                        .padding(.horizontal, 12)
-                        .padding(.bottom, 10)
+            } content: {
+                VStack(alignment: .leading, spacing: 0) {
+                    GFitScroll(maxHeight: maxBodyHeight, indicators: true) {
+                        VStack(alignment: .leading, spacing: 18) {
+                            if list.isEmpty {
+                                Text("Claude didn't include any questions.")
+                                    .font(Theme.Font.md)
+                                    .foregroundStyle(Theme.Color.textFaint)
+                            }
+                            ForEach(Array(list.enumerated()), id: \.element.question) { index, q in
+                                questionView(q, index: list.count > 1 ? index + 1 : nil)
+                            }
+                        }
+                        .padding(14)
+                    }
+                    if error != nil {
+                        GInlineError(error)
+                            .padding(.horizontal, 12)
+                            .padding(.bottom, 10)
+                    }
                 }
-            }
-        } footer: {
-            HStack(spacing: Theme.Space.s2) {
-                GButton("Stop", full: true, loading: busy == "deny", disabled: busy != nil) {
-                    try await stop()
-                }
-                GButton("Submit", variant: .warn, full: true, loading: busy == "allow", disabled: !allAnswered || busy != nil) {
-                    try await submit(list)
+            } footer: {
+                HStack(spacing: Theme.Space.s2) {
+                    GButton("Stop", full: true, loading: busy == "deny", disabled: busy != nil) {
+                        try await stop()
+                    }
+                    GButton("Submit", variant: .warn, full: true, loading: busy == "allow", disabled: !allAnswered || busy != nil) {
+                        try await submit(list)
+                    }
                 }
             }
         }
+        .enableInjection()
     }
 
     private func questionView(_ q: QuestionDef, index: Int?) -> some View {
