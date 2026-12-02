@@ -54,6 +54,7 @@ enum GSymbol {
     static let paperclip = "paperclip"
     static let branch = "arrow.triangle.branch"
     static let group = "square.stack.3d.up"
+    static let grip = "line.3.horizontal"
 }
 
 struct GIcon: View {

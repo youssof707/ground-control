@@ -23,14 +23,6 @@ struct QueuedMessagesTray: View {
     @ObserveInjection var inject
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s1 + 2) {
-            if queue.held {
-                Text("Paused after stop")
-                    .font(Theme.Font.make(.xs))
-                    .foregroundStyle(Theme.Color.warn)
-                    .lineLimit(1)
-                    .padding(.horizontal, 2)
-                    .transition(.opacity)
-            }
             QueueStrip(
                 items: items,
                 busy: busy,
@@ -116,6 +108,7 @@ private struct QueueStrip: UIViewRepresentable {
 
     static let cardHeight: CGFloat = 40
     static let cardGap: CGFloat = 8
+    static let handleWidth: CGFloat = 36
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -130,8 +123,7 @@ private struct QueueStrip: UIViewRepresentable {
         view.showsHorizontalScrollIndicator = false
         view.alwaysBounceHorizontal = false
         view.decelerationRate = .fast
-        view.dragInteractionEnabled = true
-        view.reorderingCadence = .immediate
+        view.dragInteractionEnabled = false
         context.coordinator.attach(view)
         return view
     }
@@ -142,47 +134,68 @@ private struct QueueStrip: UIViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator: NSObject, UICollectionViewDelegateFlowLayout, UICollectionViewDragDelegate, UICollectionViewDropDelegate {
+    final class Coordinator: NSObject, UICollectionViewDelegateFlowLayout, UIGestureRecognizerDelegate {
         var strip: QueueStrip?
         private var dataSource: UICollectionViewDiffableDataSource<Int, String>?
         private var byId: [String: RemoteQueuedMessage] = [:]
         private var ids: [String] = []
         private weak var view: QueueCollectionView?
+        private var movingId: String?
+        private weak var movingCell: UICollectionViewCell?
+        private var grabOffset: CGFloat = 0
+        private var fingerX: CGFloat = 0
+        private var cardY: CGFloat = 0
+        private var lastIndex: Int?
+        private var link: CADisplayLink?
+        private var lastTick: CFTimeInterval = 0
 
         func attach(_ view: QueueCollectionView) {
             self.view = view
             view.delegate = self
-            view.dragDelegate = self
-            view.dropDelegate = self
             view.onWidthChange = { [weak view] in view?.collectionViewLayout.invalidateLayout() }
+            let grab = UILongPressGestureRecognizer(target: self, action: #selector(grabbed(_:)))
+            grab.minimumPressDuration = 0
+            grab.allowableMovement = .greatestFiniteMagnitude
+            grab.delegate = self
+            view.addGestureRecognizer(grab)
             let registration = UICollectionView.CellRegistration<UICollectionViewCell, String> { [weak self] cell, _, id in
-                guard let self, let strip = self.strip, let item = self.byId[id] else { return }
-                cell.contentConfiguration = UIHostingConfiguration {
-                    QueuedMessageCard(
-                        item: item,
-                        busy: strip.busy.contains(id),
-                        lifted: false,
-                        onEdit: { strip.onEdit(item) },
-                        onRemove: { strip.onRemove(item) },
-                        onSendNow: { strip.onSendNow(item) },
-                        onMoveEarlier: { strip.onMove(id, -1) },
-                        onMoveLater: { strip.onMove(id, 1) }
-                    )
-                }
-                .margins(.all, 0)
-                cell.backgroundConfiguration = .clear()
+                self?.configure(cell, id)
             }
-            dataSource = UICollectionViewDiffableDataSource(collectionView: view) { collectionView, indexPath, id in
+            let dataSource = UICollectionViewDiffableDataSource<Int, String>(collectionView: view) { collectionView, indexPath, id in
                 collectionView.dequeueConfiguredReusableCell(using: registration, for: indexPath, item: id)
             }
+            dataSource.reorderingHandlers.canReorderItem = { [weak self] _ in self?.movingId != nil }
+            dataSource.reorderingHandlers.didReorder = { [weak self] transaction in
+                guard let self else { return }
+                self.ids = transaction.finalSnapshot.itemIdentifiers
+                self.strip?.onReorder(self.ids)
+            }
+            self.dataSource = dataSource
+        }
+
+        private func configure(_ cell: UICollectionViewCell, _ id: String) {
+            guard let strip, let item = byId[id] else { return }
+            cell.contentConfiguration = UIHostingConfiguration {
+                QueuedMessageCard(
+                    item: item,
+                    busy: strip.busy.contains(id),
+                    lifted: movingId == id,
+                    draggable: ids.count > 1,
+                    onEdit: { strip.onEdit(item) },
+                    onRemove: { strip.onRemove(item) },
+                    onSendNow: { strip.onSendNow(item) },
+                    onMoveEarlier: { strip.onMove(id, -1) },
+                    onMoveLater: { strip.onMove(id, 1) }
+                )
+            }
+            .margins(.all, 0)
+            cell.backgroundConfiguration = .clear()
         }
 
         func apply(_ items: [RemoteQueuedMessage]) {
             guard let dataSource, let view else { return }
             byId = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            if view.hasActiveDrag || view.hasActiveDrop {
-                return
-            }
+            guard movingId == nil else { return }
             let next = items.map(\.id)
             let grew = next.count > ids.count
             let countChanged = next.count != ids.count
@@ -206,65 +219,121 @@ private struct QueueStrip: UIViewRepresentable {
             return CGSize(width: max(card, 1), height: QueueStrip.cardHeight)
         }
 
-        func collectionView(_ collectionView: UICollectionView, itemsForBeginning session: UIDragSession, at indexPath: IndexPath) -> [UIDragItem] {
-            guard ids.count > 1, ids.indices.contains(indexPath.item) else { return [] }
-            let id = ids[indexPath.item]
-            guard strip?.busy.contains(id) != true else { return [] }
-            let item = UIDragItem(itemProvider: NSItemProvider())
-            item.localObject = id
-            return [item]
-        }
-
-        func collectionView(_ collectionView: UICollectionView, dragSessionIsRestrictedToDraggingApplication session: UIDragSession) -> Bool {
-            true
-        }
-
-        func collectionView(_ collectionView: UICollectionView, dragPreviewParametersForItemAt indexPath: IndexPath) -> UIDragPreviewParameters? {
-            previewParameters(collectionView, indexPath)
-        }
-
-        func collectionView(_ collectionView: UICollectionView, dropPreviewParametersForItemAt indexPath: IndexPath) -> UIDragPreviewParameters? {
-            previewParameters(collectionView, indexPath)
-        }
-
-        private func previewParameters(_ collectionView: UICollectionView, _ indexPath: IndexPath) -> UIDragPreviewParameters? {
-            guard let cell = collectionView.cellForItem(at: indexPath) else { return nil }
-            let parameters = UIDragPreviewParameters()
-            parameters.visiblePath = UIBezierPath(roundedRect: cell.bounds, cornerRadius: Theme.Radius.card)
-            parameters.backgroundColor = .clear
-            return parameters
-        }
-
-        func collectionView(_ collectionView: UICollectionView, canHandle session: UIDropSession) -> Bool {
-            session.localDragSession != nil
-        }
-
-        func collectionView(_ collectionView: UICollectionView, dropSessionDidUpdate session: UIDropSession, withDestinationIndexPath destinationIndexPath: IndexPath?) -> UICollectionViewDropProposal {
-            guard collectionView.hasActiveDrag else { return UICollectionViewDropProposal(operation: .forbidden) }
-            return UICollectionViewDropProposal(operation: .move, intent: .insertAtDestinationIndexPath)
-        }
-
-        func collectionView(_ collectionView: UICollectionView, performDropWith coordinator: UICollectionViewDropCoordinator) {
+        private func handleHit(_ point: CGPoint, in collectionView: UICollectionView) -> IndexPath? {
             guard
-                let dataSource,
-                let destination = coordinator.destinationIndexPath,
-                let dropped = coordinator.items.first,
-                let source = dropped.sourceIndexPath,
-                ids.indices.contains(source.item)
+                let indexPath = collectionView.indexPathForItem(at: point),
+                let cell = collectionView.cellForItem(at: indexPath)
+            else { return nil }
+            let local = cell.convert(point, from: collectionView)
+            guard local.x <= QueueStrip.handleWidth else { return nil }
+            return indexPath
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            guard let view, movingId == nil, ids.count > 1 else { return false }
+            guard let indexPath = handleHit(touch.location(in: view), in: view), ids.indices.contains(indexPath.item) else { return false }
+            return strip?.busy.contains(ids[indexPath.item]) != true
+        }
+
+        @objc private func grabbed(_ recognizer: UILongPressGestureRecognizer) {
+            guard let view else { return }
+            let point = recognizer.location(in: view)
+            switch recognizer.state {
+            case .began:
+                begin(at: point, in: view)
+            case .changed:
+                fingerX = point.x - view.contentOffset.x
+                track()
+            case .ended:
+                finish(commit: true)
+            default:
+                finish(commit: false)
+            }
+        }
+
+        private func begin(at point: CGPoint, in view: QueueCollectionView) {
+            guard
+                let indexPath = view.indexPathForItem(at: point),
+                ids.indices.contains(indexPath.item),
+                let cell = view.cellForItem(at: indexPath)
             else { return }
-            var next = ids
-            let id = next.remove(at: source.item)
-            next.insert(id, at: min(destination.item, next.count))
-            ids = next
-            var snapshot = NSDiffableDataSourceSnapshot<Int, String>()
-            snapshot.appendSections([0])
-            snapshot.appendItems(next)
-            dataSource.apply(snapshot, animatingDifferences: false)
-            coordinator.drop(dropped.dragItem, toItemAt: IndexPath(item: next.firstIndex(of: id) ?? destination.item, section: 0))
-            strip?.onReorder(next)
+            movingId = ids[indexPath.item]
+            guard view.beginInteractiveMovementForItem(at: indexPath) else {
+                movingId = nil
+                return
+            }
+            movingCell = cell
+            grabOffset = cell.center.x - point.x
+            cardY = cell.center.y
+            fingerX = point.x - view.contentOffset.x
+            lastIndex = indexPath.item
+            cell.layer.zPosition = 10
+            configure(cell, ids[indexPath.item])
+            GHaptics.medium()
+            lastTick = CACurrentMediaTime()
+            let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+            link.add(to: .main, forMode: .common)
+            self.link = link
+        }
+
+        private func track() {
+            guard let view, movingId != nil else { return }
+            let half = (movingCell?.bounds.width ?? 0) / 2
+            let raw = view.contentOffset.x + fingerX + grabOffset
+            let x = min(max(raw, half), max(half, view.contentSize.width - half))
+            let target = CGPoint(x: x, y: cardY)
+            view.updateInteractiveMovementTargetPosition(target)
+            if let cell = movingCell, let index = view.indexPath(for: cell)?.item, index != lastIndex {
+                lastIndex = index
+                GHaptics.selection()
+            }
+        }
+
+        @objc private func tick(_ link: CADisplayLink) {
+            let now = link.timestamp
+            let dt = min(max(now - lastTick, 0), 1.0 / 30)
+            lastTick = now
+            guard let view, movingId != nil else { return }
+            let edge: CGFloat = 64
+            let width = view.bounds.width
+            var factor: CGFloat = 0
+            if fingerX < edge {
+                factor = -min(1, (edge - fingerX) / edge)
+            } else if fingerX > width - edge {
+                factor = min(1, (fingerX - (width - edge)) / edge)
+            }
+            guard factor != 0 else { return }
+            let speed: CGFloat = 1400 * factor * abs(factor)
+            let minX = -view.adjustedContentInset.left
+            let maxX = max(minX, view.contentSize.width + view.adjustedContentInset.right - width)
+            let next = min(max(view.contentOffset.x + speed * CGFloat(dt), minX), maxX)
+            guard next != view.contentOffset.x else { return }
+            view.contentOffset.x = next
+            track()
+        }
+
+        private func finish(commit: Bool) {
+            link?.invalidate()
+            link = nil
+            guard let view, let id = movingId else { return }
+            if commit {
+                view.endInteractiveMovement()
+                GHaptics.light()
+            } else {
+                view.cancelInteractiveMovement()
+            }
+            movingId = nil
+            lastIndex = nil
+            if let cell = movingCell {
+                cell.layer.zPosition = 0
+                configure(cell, id)
+            }
+            movingCell = nil
         }
 
         func collectionView(_ collectionView: UICollectionView, contextMenuConfigurationForItemsAt indexPaths: [IndexPath], point: CGPoint) -> UIContextMenuConfiguration? {
+            guard movingId == nil, handleHit(point, in: collectionView) == nil else { return nil }
             guard let indexPath = indexPaths.first, ids.indices.contains(indexPath.item) else { return nil }
             let id = ids[indexPath.item]
             guard let strip, let item = byId[id], !strip.busy.contains(id) else { return nil }
@@ -321,6 +390,7 @@ private struct QueuedMessageCard: View {
     let item: RemoteQueuedMessage
     let busy: Bool
     let lifted: Bool
+    let draggable: Bool
     let onEdit: () -> Void
     let onRemove: () -> Void
     let onSendNow: () -> Void
@@ -344,14 +414,14 @@ private struct QueuedMessageCard: View {
         Group {
             let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
             HStack(spacing: 0) {
+                handle
                 Button(action: onEdit) {
                     content
                 }
                 .buttonStyle(QueueCardPressStyle(pressed: $pressed))
                 .disabled(busy)
                 .accessibilityLabel("Queued message: \(preview)")
-                .accessibilityHint("Moves it back into the message box. Touch and hold to drag it to a new spot.")
-                removeButton
+                .accessibilityHint("Moves it back into the message box. Drag the handle to reorder.")
             }
             .background(background, in: shape)
             .overlay {
@@ -402,31 +472,25 @@ private struct QueuedMessageCard: View {
                 .accessibilityLabel(item.imageCount == 1 ? "1 image" : "\(item.imageCount) images")
             }
         }
-        .padding(.leading, Theme.Space.s3)
+        .padding(.trailing, Theme.Space.s3)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
 
-    private var removeButton: some View {
-        Button(action: onRemove) {
-            ZStack {
-                Circle()
-                    .fill(item.failed ? Theme.Color.dangerSoft : Theme.Color.surfaceHi)
-                    .frame(width: 20, height: 20)
-                if busy {
-                    GSpinner(size: 10)
-                        .foregroundStyle(Theme.Color.textMute)
-                } else {
-                    GIcon(GSymbol.xmark, size: 8, weight: .bold)
-                        .foregroundStyle(item.failed ? Theme.Color.danger : Theme.Color.textMute)
-                }
+    private var handle: some View {
+        ZStack {
+            if busy {
+                GSpinner(size: 10)
+                    .foregroundStyle(Theme.Color.textMute)
+            } else {
+                GIcon(GSymbol.grip, size: 12, weight: .semibold)
+                    .rotationEffect(.degrees(90))
+                    .foregroundStyle(lifted ? Theme.Color.accent : draggable ? Theme.Color.textMute : Theme.Color.textFaint)
             }
-            .frame(width: 36, height: 40)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(GPressStyle())
-        .disabled(busy)
-        .accessibilityLabel("Remove queued message")
+        .frame(width: QueueStrip.handleWidth, height: QueueStrip.cardHeight)
+        .contentShape(Rectangle())
+        .accessibilityHidden(true)
     }
 }
 
