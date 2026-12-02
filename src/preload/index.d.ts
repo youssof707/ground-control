@@ -131,6 +131,7 @@ declare global {
 				data: string;
 			}) => Promise<void>;
 			setUnreadCount: (count: number) => void;
+			playChime: () => void;
 			setMenuBarTaskColor: (color: "green" | "yellow" | "red" | null) => void;
 			listReadState: () => Promise<ReadStateFile>;
 			markRead: (sessionId: string, ts?: number) => Promise<void>;

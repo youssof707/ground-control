@@ -70,6 +70,7 @@ import { registerImageHandlers } from "./imageHandlers";
 import { registerFileHandlers } from "./fileHandlers";
 import { registerMcpHandlers } from "./mcpHandlers";
 import { registerDeveloperHandlers } from "./developerHandlers";
+import { playChime } from "../sessions/chime";
 
 /**
  * Open the native macOS "choose a directory" dialog. Returns the absolute
@@ -492,6 +493,7 @@ export function registerSessionsHandlers(): SessionManager {
 		(_e, payload: { sessionId: string; config: BabysitConfig | null }) =>
 			setBabysit(payload.sessionId, payload.config),
 	);
+	ipcMain.on("chime:play", () => playChime());
 	ipcMain.on("notifications:setUnreadCount", (_e, count: number) => {
 		notifications.setUnreadCount(typeof count === "number" ? count : 0);
 	});

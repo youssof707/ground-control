@@ -103,6 +103,7 @@ const claude = {
 		ipcRenderer.invoke("shell:copyImage", payload),
 	setUnreadCount: (count: number) =>
 		ipcRenderer.send("notifications:setUnreadCount", count),
+	playChime: () => ipcRenderer.send("chime:play"),
 	setMenuBarTaskColor: (color: "green" | "yellow" | "red" | null) =>
 		ipcRenderer.send("menuBar:setTaskColor", color),
 	listReadState: () => ipcRenderer.invoke("read:list"),

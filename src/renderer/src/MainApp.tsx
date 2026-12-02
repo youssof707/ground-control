@@ -9,6 +9,7 @@ import { useSessionsBootstrap } from "./features/claude-sessions/hooks/useSessio
 import { useNotificationRouter } from "./features/claude-sessions/hooks/useNotificationRouter";
 import { useDockUnreadBadge } from "./features/claude-sessions/hooks/useDockUnreadBadge";
 import { useQueuedMessageFlusher } from "./features/claude-sessions/hooks/useQueuedMessageFlusher";
+import { useChimeWhenDone } from "./features/claude-sessions/hooks/useChimeWhenDone";
 import { useRemoteQueueBridge } from "./features/claude-sessions/hooks/useRemoteQueueBridge";
 import { useUpdater } from "./features/updater/hooks/useUpdater";
 import { UpdateModal } from "./features/updater/components/UpdateModal";
@@ -54,6 +55,7 @@ export default function MainApp() {
 	// Fires a session's queued pre-move the instant its turn is completely
 	// done. Mounted app-level (not inside the composer) so a queue still
 	// fires after navigating away from the session that queued it.
+	useChimeWhenDone();
 	useQueuedMessageFlusher();
 	useRemoteQueueBridge();
 	// Global ⌘S — opens/creates the sidequest panel. Mounted once, here.
