@@ -11,7 +11,7 @@ struct TranscriptItemView: View {
         Group {
             switch item.kind {
             case .user:
-                UserBubble(text: item.text)
+                UserBubble(text: item.text, images: item.images ?? [])
             case .assistant:
                 GMarkdown(item.text)
                     .textSelection(.enabled)
@@ -195,6 +195,7 @@ struct ToolRunView: View {
 
 private struct UserBubble: View {
     let text: String
+    let images: [RemoteImageAttachment]
 
     private static let imageMarker = "[Image]"
 
@@ -212,13 +213,17 @@ private struct UserBubble: View {
     @ObserveInjection var inject
     var body: some View {
         Group {
-            let images = imageCount
+            let count = imageCount
             let prose = prose
             VStack(alignment: .trailing, spacing: 6) {
-                if images > 0 {
+                if !images.isEmpty {
+                    ForEach(Array(images.enumerated()), id: \.offset) { _, image in
+                        TranscriptImage(attachment: image)
+                    }
+                } else if count > 0 {
                     HStack(spacing: 5) {
                         GIcon(GSymbol.photo, size: 10, weight: .medium)
-                        Text(images == 1 ? "1 image" : "\(images) images")
+                        Text(count == 1 ? "1 image" : "\(count) images")
                             .font(Theme.Font.make(.sm, .medium))
                     }
                     .foregroundStyle(Theme.Color.textDim)
@@ -243,6 +248,65 @@ private struct UserBubble: View {
             .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .enableInjection()
+    }
+}
+
+private struct TranscriptImage: View {
+    let attachment: RemoteImageAttachment
+
+    private static let maxSide: CGFloat = 220
+
+    @State private var image: UIImage?
+    @State private var failed = false
+
+    @ObserveInjection var inject
+    var body: some View {
+        Group {
+            let shape = RoundedRectangle(cornerRadius: Theme.Radius.button)
+            Group {
+                if let image {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxWidth: Self.maxSide, maxHeight: Self.maxSide)
+                } else {
+                    shape
+                        .fill(Theme.Color.surface)
+                        .frame(width: 120, height: 120)
+                        .overlay {
+                            if failed {
+                                GIcon(GSymbol.photo, size: 16)
+                                    .foregroundStyle(Theme.Color.textFaint)
+                            } else {
+                                GSpinner(size: 13)
+                            }
+                        }
+                }
+            }
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(Theme.Color.border, lineWidth: Theme.Layout.hairline))
+            .accessibilityElement()
+            .accessibilityLabel("Attached image")
+            .task {
+                image = await Self.decode(attachment.data, edge: Self.maxSide * 3)
+                failed = image == nil
+            }
+        }
+        .enableInjection()
+    }
+
+    private static func decode(_ base64: String, edge: CGFloat) async -> UIImage? {
+        await Task.detached(priority: .userInitiated) {
+            guard let data = Data(base64Encoded: base64), let source = UIImage(data: data),
+                  source.size.width > 0, source.size.height > 0 else { return nil }
+            let scale = min(1, edge / max(source.size.width, source.size.height))
+            let size = CGSize(width: (source.size.width * scale).rounded(), height: (source.size.height * scale).rounded())
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            return UIGraphicsImageRenderer(size: size, format: format).image { _ in
+                source.draw(in: CGRect(origin: .zero, size: size))
+            }
+        }.value
     }
 }
 

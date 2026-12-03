@@ -75,6 +75,19 @@ export const RemoteTranscriptKindSchema = z.enum([
 ]);
 export type RemoteTranscriptKind = z.infer<typeof RemoteTranscriptKindSchema>;
 
+export const REMOTE_IMAGE_MEDIA_TYPES = [
+	"image/jpeg",
+	"image/png",
+	"image/gif",
+	"image/webp",
+] as const;
+
+export const RemoteTranscriptImageSchema = z.object({
+	mediaType: z.enum(REMOTE_IMAGE_MEDIA_TYPES),
+	data: z.string(),
+});
+export type RemoteTranscriptImage = z.infer<typeof RemoteTranscriptImageSchema>;
+
 export const RemoteTranscriptItemSchema = z.object({
 	id: z.string(),
 	ts: z.number(),
@@ -83,6 +96,7 @@ export const RemoteTranscriptItemSchema = z.object({
 	toolName: z.string().optional(),
 	toolSummary: z.string().optional(),
 	isError: z.boolean().optional(),
+	images: z.array(RemoteTranscriptImageSchema).optional(),
 });
 export type RemoteTranscriptItem = z.infer<typeof RemoteTranscriptItemSchema>;
 
@@ -139,12 +153,6 @@ export const RemoteInfoSchema = z.object({
 });
 export type RemoteInfo = z.infer<typeof RemoteInfoSchema>;
 
-export const REMOTE_IMAGE_MEDIA_TYPES = [
-	"image/jpeg",
-	"image/png",
-	"image/gif",
-	"image/webp",
-] as const;
 export const REMOTE_MAX_IMAGES = 8;
 export const REMOTE_MESSAGE_BODY_LIMIT = 40 * 1024 * 1024;
 
