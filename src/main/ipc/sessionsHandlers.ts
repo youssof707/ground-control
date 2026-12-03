@@ -118,8 +118,6 @@ const WAKE_HOLD_PADDING_MS = 60_000;
 export function registerSessionsHandlers(): SessionManager {
 	const notifications = new NotificationManager();
 	let manager: SessionManager;
-	// Babysit mode: per-session rules for answering prompts while the user is
-	// away. In memory only — nothing here is ever written to disk.
 	const keepAwake = new KeepAwake((runtimeId) => {
 		const id = manager?.getSidequestParentId(runtimeId) ?? runtimeId;
 		return (
@@ -624,8 +622,6 @@ export function registerSessionsHandlers(): SessionManager {
 		// We don't await its `done` here: the tombstone above means we don't
 		// need its broadcasts anyway.
 		if (!runHook) manager.cancel(sessionId);
-		// Babysitting ends with the session — an undo-restore brings the
-		// session back, but not its babysitter.
 		babysitter.clear(sessionId);
 		// Resolve any pending permission promises for this session and broadcast
 		// permission:resolved so the renderer's inbox queue clears. Redundant
@@ -815,6 +811,7 @@ export function registerSessionsHandlers(): SessionManager {
 		console.error("[ccw] restoring sidequests failed:", err),
 	);
 	runner.boot();
+	babysitter.restore((id) => !!sessionStore.getSession(id));
 	resumer.restore();
 	reconcileAllWakes();
 

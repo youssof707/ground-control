@@ -2,10 +2,6 @@
  * Babysit mode: per-session rules for answering Claude's prompts while the
  * user is away. Shared by main (which owns the live config and makes the
  * decisions) and the renderer (which edits it in the Babysitter modal).
- *
- * Plain interfaces rather than zod schemas on purpose — same reasoning as
- * `LiveBackgroundTask`: this is transient, process-lifetime state that is
- * never written to disk, so there is no file format to validate.
  */
 
 /**

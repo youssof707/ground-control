@@ -9,9 +9,6 @@ interface State {
 	 * broadcast and re-primed from `babysit:list` on bootstrap (see
 	 * `useSessionsBootstrap`).
 	 *
-	 * Pure in-memory on both sides: no persist middleware here, no store file
-	 * in main. Babysitting ends when the app quits.
-	 *
 	 * A session that isn't being babysat has NO entry (rather than an entry
 	 * of all-"none" rules), so `!!bySession[id]` is the "is it on" check.
 	 */

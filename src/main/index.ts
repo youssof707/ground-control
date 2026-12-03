@@ -15,6 +15,7 @@ import { initialize as initializeSessionGroupsStore } from "./core/store/session
 import { initialize as initializeShortcutsStore } from "./core/store/shortcuts";
 import { initialize as initializeSchedulesStore } from "./core/store/schedules";
 import { initialize as initializePendingResumesStore } from "./core/store/pending_resumes";
+import { initialize as initializeBabysittersStore } from "./core/store/babysitters";
 import { initialize as initializeWindowStateStore } from "./core/store/window_state";
 import {
 	initialize as initializeAppSettingsStore,
@@ -263,6 +264,7 @@ app.whenReady().then(async () => {
 		await initializeShortcutsStore(dataDir);
 		await initializeSchedulesStore(dataDir);
 		await initializePendingResumesStore(dataDir);
+		await initializeBabysittersStore(dataDir);
 		await initializeWindowStateStore(dataDir);
 	} catch (err) {
 		console.error(`[ccw] failed to initialize store at ${dataDir}:`, err);
