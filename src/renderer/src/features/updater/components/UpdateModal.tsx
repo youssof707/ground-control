@@ -21,7 +21,6 @@ export function UpdateModal() {
 	const info = useUpdateStore((s) => s.info);
 	const progressPct = useUpdateStore((s) => s.progressPct);
 	const error = useUpdateStore((s) => s.error);
-	const closeModal = useUpdateStore((s) => s.closeModal);
 	const reset = useUpdateStore((s) => s.reset);
 
 	// Once the install kicks off (downloading/mounting/installing) we should
@@ -36,15 +35,15 @@ export function UpdateModal() {
 	useEffect(() => {
 		if (!modalOpen) return;
 		const handler = (e: KeyboardEvent) => {
-			if (e.key === "Escape" && !installInProgress) closeModal();
+			if (e.key === "Escape" && !installInProgress) reset();
 		};
 		window.addEventListener("keydown", handler);
 		return () => window.removeEventListener("keydown", handler);
-	}, [modalOpen, installInProgress, closeModal]);
+	}, [modalOpen, installInProgress, reset]);
 
 	// `undefined` while installing keeps the backdrop inert, same as before.
 	const backdropProps = useBackdropDismiss(
-		installInProgress ? undefined : closeModal,
+		installInProgress ? undefined : reset,
 	);
 
 	if (!modalOpen) return null;
@@ -78,12 +77,7 @@ export function UpdateModal() {
 					progressPct,
 					error,
 					onInstall,
-					onClose: () => {
-						closeModal();
-						// After a terminal state (error / up-to-date), reset
-						// on close so a subsequent menu click starts clean.
-						if (status === "error" || status === "up-to-date") reset();
-					},
+					onClose: reset,
 				})}
 			</div>
 		</div>
