@@ -238,6 +238,13 @@ export function SchedulerWidget({
 							useReadStore.getState().markAllRead(unreadIds);
 						}
 					}}
+					anyUnread={Object.keys(unreadByScheduleId).length > 0}
+					onMarkAllRead={() => {
+						const unreadIds = Object.values(unreadByScheduleId).flat();
+						if (unreadIds.length) {
+							useReadStore.getState().markAllRead(unreadIds);
+						}
+					}}
 				/>
 			) : null}
 		</div>

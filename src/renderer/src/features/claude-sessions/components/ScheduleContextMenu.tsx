@@ -54,20 +54,38 @@ function CheckIcon() {
 	);
 }
 
+function CheckAllIcon() {
+	return (
+		<svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden>
+			<path
+				d="M1 6.3l2.3 2.3 4.7-5M6.2 8.2l.4.4 4.7-5"
+				stroke="currentColor"
+				strokeWidth="1.3"
+				strokeLinecap="round"
+				strokeLinejoin="round"
+			/>
+		</svg>
+	);
+}
+
 export function ScheduleContextMenu({
 	schedule,
 	x,
 	y,
 	unread,
+	anyUnread,
 	onClose,
 	onMarkRead,
+	onMarkAllRead,
 }: {
 	schedule: Schedule;
 	x: number;
 	y: number;
 	unread: boolean;
+	anyUnread: boolean;
 	onClose: (restoreFocus: boolean) => void;
 	onMarkRead: () => void;
+	onMarkAllRead: () => void;
 }) {
 	const ref = useRef<HTMLDivElement>(null);
 	const mounted = useRef(true);
@@ -199,7 +217,21 @@ export function ScheduleContextMenu({
 		},
 	];
 
-	const entries = [...actions, ...toggles];
+	const footer: Entry[] = [
+		{
+			kind: "action",
+			key: "markAllRead",
+			label: "Mark all as read",
+			icon: <CheckAllIcon />,
+			disabled: !anyUnread,
+			run: () => {
+				onMarkAllRead();
+				onClose(false);
+			},
+		},
+	];
+
+	const entries = [...actions, ...toggles, ...footer];
 
 	const activate = (entry: Entry | undefined): void => {
 		if (!entry) return;
@@ -304,6 +336,10 @@ export function ScheduleContextMenu({
 			{actions.map((entry, i) => renderEntry(entry, i))}
 			<div className="sched-ctx-sep" role="separator" />
 			{toggles.map((entry, i) => renderEntry(entry, actions.length + i))}
+			<div className="sched-ctx-sep" role="separator" />
+			{footer.map((entry, i) =>
+				renderEntry(entry, actions.length + toggles.length + i),
+			)}
 			{error ? (
 				<div className="sched-ctx-error" role="alert">
 					{error}
