@@ -56,6 +56,17 @@ struct NewSessionSheet: View {
 
     @ObserveInjection var inject
     var body: some View {
+        form
+            .background(GScrollProbe(scrollsToTop: true, topSignal: 0, bottomSignal: bottomSignal))
+            .onChange(of: promptFocused) { _, focused in
+                if focused { bottomSignal += 1 }
+            }
+            .enableInjection()
+    }
+
+    @State private var bottomSignal = 0
+
+    private var form: some View {
         VStack(alignment: .leading, spacing: 20) {
             section("Workspace") { workspaces }
             section("Mode") {
@@ -107,7 +118,6 @@ struct NewSessionSheet: View {
                 showAll = true
             }
         }
-        .enableInjection()
     }
 
     private var promptField: some View {
