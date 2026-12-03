@@ -9,6 +9,7 @@ import {
 } from "../../shared/claude-sessions/babysit";
 import * as windows from "../windows";
 import { logActivity } from "../activityLog";
+import * as babysittersStore from "../core/store/babysitters";
 
 /**
  * Owner of babysit mode: which sessions are being babysat, with what rules,
@@ -19,10 +20,6 @@ import { logActivity } from "../activityLog";
  * through. Deciding there — before the request is stored, broadcast or
  * notified — means a babysat prompt never shows a card, never plays the
  * notification sound and never bumps the dock badge.
- *
- * In memory only, by design: a plain Map that never touches `core/store`.
- * Quitting the app ends all babysitting. A reloaded window re-primes from
- * `babysit:list`, the same way the background-task chip does.
  *
  * One set of rules per session, covering its sidequest too. Configs are only
  * ever set for real session ids; a sidequest asks the broker under its own
@@ -54,6 +51,7 @@ export class Babysitter {
 		}
 		const verb = this.configs.has(sessionId) ? "updated" : "started";
 		this.configs.set(sessionId, next);
+		void babysittersStore.save(sessionId, next);
 		logActivity("babysitter", `${verb} for ${sessionId}: ${summarizeConfig(next)}`);
 		// `windows.broadcast`, not `SessionManager.send`: the latter drops
 		// payloads for tombstoned session ids, and `clear` below must still
@@ -65,9 +63,23 @@ export class Babysitter {
 
 	clear(sessionId: string): void {
 		if (!this.configs.delete(sessionId)) return;
+		void babysittersStore.remove(sessionId);
 		logActivity("babysitter", `stopped for ${sessionId}`);
 		windows.broadcast("babysit:changed", { sessionId, config: null });
 		this.onChange(sessionId);
+	}
+
+	restore(isLiveSession: (sessionId: string) => boolean): void {
+		for (const [sessionId, saved] of Object.entries(babysittersStore.list())) {
+			const config = normalizeBabysitConfig(saved);
+			if (!isLiveSession(sessionId) || !isBabysitArmed(config)) {
+				void babysittersStore.remove(sessionId);
+				continue;
+			}
+			this.configs.set(sessionId, config);
+			logActivity("babysitter", `restored for ${sessionId}: ${summarizeConfig(config)}`);
+			this.onChange(sessionId);
+		}
 	}
 
 	get(sessionId: string): BabysitConfig | undefined {
