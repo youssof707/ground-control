@@ -17,6 +17,7 @@ import {
 	usageTotal,
 } from "../../shared/claude-sessions/sessionUsage";
 import { formatScheduleKind } from "../../shared/scheduleFormat";
+import { REMOTE_IMAGE_MEDIA_TYPES } from "../../shared/remote";
 import type {
 	RemotePermissionKind,
 	RemotePermissionRequest,
@@ -24,6 +25,7 @@ import type {
 	RemoteSessionGroup,
 	RemoteSessionSummary,
 	RemoteSessionWorktree,
+	RemoteTranscriptImage,
 	RemoteTranscriptItem,
 } from "../../shared/remote";
 
@@ -86,6 +88,14 @@ function toolResultText(block: Block): string {
 		.join("\n");
 }
 
+function transcriptImageOf(block: Block): RemoteTranscriptImage | null {
+	const source = block.source;
+	if (!isRecord(source) || source.type !== "base64") return null;
+	const data = asString(source.data);
+	const mediaType = REMOTE_IMAGE_MEDIA_TYPES.find((type) => type === source.media_type);
+	return data && mediaType ? { mediaType, data } : null;
+}
+
 export interface ProjectionContext {
 	toolNames: Map<string, string>;
 	toolItems?: Map<string, RemoteTranscriptItem>;
@@ -126,16 +136,29 @@ function projectUser(message: SessionMessage, ctx: ProjectionContext): RemoteTra
 	if (isConversationSkipped("user", content)) return items;
 	const raw = rawContentOf(content);
 	const parts: string[] = [];
+	const images: RemoteTranscriptImage[] = [];
 	if (typeof raw === "string") {
 		parts.push(raw);
 	} else {
 		for (const block of blocks) {
 			if (block.type === "text") parts.push(asString(block.text));
-			else if (block.type === "image") parts.push("[Image]");
+			else if (block.type === "image") {
+				parts.push("[Image]");
+				const image = transcriptImageOf(block);
+				if (image) images.push(image);
+			}
 		}
 	}
 	const text = parts.join("\n").trim();
-	if (text) items.unshift({ id: message.id, ts: message.ts, kind: "user", text });
+	if (text) {
+		items.unshift({
+			id: message.id,
+			ts: message.ts,
+			kind: "user",
+			text,
+			...(images.length > 0 ? { images } : {}),
+		});
+	}
 	return items;
 }
 

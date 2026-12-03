@@ -116,7 +116,10 @@ All JSON. Types and zod schemas live in `src/shared/remote.ts`. Errors are
   on-delete hook, like a desktop delete, but there's no undo from the phone. Sidequests
   404 for both.
 - `TranscriptItem = {id, ts, kind: "user"|"assistant"|"thinking"|"tool"|"marker", text,
-  toolName?, toolSummary?, isError?}`.
+  toolName?, toolSummary?, isError?, images?}`.
+  - `user` items keep an `[Image]` line per image in `text` and carry base64 `images`
+    (`{mediaType, data}`, jpeg/png/gif/webp only). The phone renders them in the bubble
+    and falls back to an "N images" label when `images` is missing.
   - Subagent traffic, injected user prose, system and result rows are dropped.
   - `tool` items carry `toolName` and `toolSummary`. The summary is the main argument
     (`file_path`, `command`, `pattern`, `url`, `query`, `path` or `description`),

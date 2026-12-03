@@ -166,6 +166,7 @@ struct RemoteTranscriptItem: Codable, Identifiable, Hashable, Sendable {
     let toolName: String?
     let toolSummary: String?
     let isError: Bool?
+    let images: [RemoteImageAttachment]?
 
     var failed: Bool { isError ?? false }
     var failedResultOnly: Bool { failed && toolSummary == nil }
