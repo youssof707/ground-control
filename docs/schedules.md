@@ -37,7 +37,8 @@ while it runs. The widget is always expanded (it has no collapse).
 Right-clicking a row opens `ScheduleContextMenu`: Run now (Stop while running), Edit (opens
 the Scheduler on that schedule's form), Mark as read (marks the schedule's unread sessions
 read and closes the menu; disabled when nothing is unread), then On and Always show
-switches. Flipping either switch also marks the schedule's unread sessions read. The row stays visible while its menu is
+switches, then Mark all as read under a divider (marks every schedule's unread sessions read and
+closes the menu; disabled when no schedule has unread sessions). Flipping either switch also marks the schedule's unread sessions read. The row stays visible while its menu is
 open, so it can only hide once the menu closes. Escape, Tab, an outside click, scrolling,
 resizing or leaving the window closes the menu; Run now and Stop close it once they succeed
 and show their error in the menu otherwise.
