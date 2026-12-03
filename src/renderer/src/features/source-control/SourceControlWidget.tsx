@@ -97,21 +97,31 @@ export function SourceControlWidget({
 	const markBranchSwitchSeen = useSourceControlStore((s) => s.markBranchSwitchSeen);
 	const liveBranch = summary?.branch ?? null;
 	const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
-	const [commitOpen, setCommitOpen] = useState(false);
+	const [commitMode, setCommitMode] = useState<"commit" | "push" | null>(null);
 	const closeMenu = useCallback(() => setMenu(null), []);
-	const cancelCommit = useCallback(() => setCommitOpen(false), []);
+	const cancelCommit = useCallback(() => setCommitMode(null), []);
 	const confirmCommit = useCallback(
 		(message: string) => {
-			setCommitOpen(false);
+			const push = commitMode === "push";
+			setCommitMode(null);
 			if (!checkout) return;
 			void commitStaged(checkout, message, true).then((ok) => {
 				const state = useSourceControlStore.getState();
-				if (!ok && state.commits[checkout]?.error && state.modalCheckout === null) {
-					state.openModal(checkout, sessionId ?? composerId);
+				if (!ok) {
+					if (state.commits[checkout]?.error && state.modalCheckout === null) {
+						state.openModal(checkout, sessionId ?? composerId);
+					}
+					return;
 				}
+				if (!push) return;
+				const summary = state.byCheckout[checkout]?.summary;
+				const branch = summary?.branch ?? null;
+				if (!branch) return;
+				const { behind } = syncState(summary, branch);
+				void runSync(checkout, { pull: behind > 0, push: true }, sessionId);
 			});
 		},
-		[checkout, sessionId, composerId],
+		[checkout, sessionId, composerId, commitMode],
 	);
 
 	useEffect(() => {
@@ -261,16 +271,25 @@ export function SourceControlWidget({
 					<ScmContextMenu
 						x={menu.x}
 						y={menu.y}
-						items={[{ label: "Commit All", run: () => setCommitOpen(true) }]}
+						items={[
+							{ label: "Commit All", run: () => setCommitMode("commit") },
+							{ label: "Commit All and Push", run: () => setCommitMode("push") },
+						]}
 						disabled={!canCommitAll}
 						onClose={closeMenu}
 					/>,
 					document.body,
 				)
 				: null}
-			{commitOpen
+			{commitMode
 				? createPortal(
-					<CommitModal all count={changedCount} onConfirm={confirmCommit} onCancel={cancelCommit} />,
+					<CommitModal
+						all
+						push={commitMode === "push"}
+						count={changedCount}
+						onConfirm={confirmCommit}
+						onCancel={cancelCommit}
+					/>,
 					document.body,
 				)
 				: null}

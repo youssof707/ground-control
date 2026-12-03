@@ -5,11 +5,13 @@ import { plural } from "./format";
 
 export function CommitModal({
 	all,
+	push = false,
 	count,
 	onConfirm,
 	onCancel,
 }: {
 	all: boolean;
+	push?: boolean;
 	count: number;
 	onConfirm: (message: string) => void;
 	onCancel: () => void;
@@ -49,7 +51,7 @@ export function CommitModal({
 		<div className="modal-backdrop" {...backdropProps}>
 			<div className="modal-card" role="dialog" aria-modal="true" aria-labelledby="scm-commit-title">
 				<h2 id="scm-commit-title" className="modal-title">
-					{all ? "Stage and commit" : "Commit"} {plural(count, all ? "file" : "staged file", all ? "files" : "staged files")}
+					{push ? "Stage, commit and push" : all ? "Stage and commit" : "Commit"} {plural(count, all ? "file" : "staged file", all ? "files" : "staged files")}
 				</h2>
 				<textarea
 					ref={inputRef}
@@ -77,14 +79,14 @@ export function CommitModal({
 					}}
 				/>
 				<div style={{ margin: "0 0 16px", fontSize: 11.5, color: T.textFaint }}>
-					Enter commits. ⌘Enter adds a new line.
+					{push ? "Enter commits and pushes." : "Enter commits."} ⌘Enter adds a new line.
 				</div>
 				<div className="modal-actions">
 					<button type="button" className="btn" onClick={onCancel}>
 						Cancel
 					</button>
 					<button type="button" className="btn btn-primary" onClick={() => onConfirm(messageRef.current)}>
-						Commit
+						{push ? "Commit and Push" : "Commit"}
 					</button>
 				</div>
 			</div>
