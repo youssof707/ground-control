@@ -321,7 +321,7 @@ struct SessionConversation<Header: View>: View {
     private func thread(_ visible: [RemoteTranscriptItem]) -> some View {
         let units = TranscriptUnit.build(visible)
         return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(units.enumerated()), id: \.element.id) { index, unit in
                     unitView(unit)
                         .padding(.top, TranscriptItemView.spacing(previous: index > 0 ? units[index - 1].kind : nil, current: unit.kind))
