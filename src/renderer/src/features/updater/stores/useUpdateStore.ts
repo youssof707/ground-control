@@ -43,7 +43,6 @@ interface State {
 	error: string | null;
 
 	openModal: () => void;
-	closeModal: () => void;
 	setChecking: () => void;
 	setAvailable: (info: UpdateInfo) => void;
 	setUpToDate: (currentVersion: string) => void;
@@ -63,7 +62,6 @@ export const useUpdateStore = create<State>((set) => ({
 	error: null,
 
 	openModal: () => set({ modalOpen: true }),
-	closeModal: () => set({ modalOpen: false }),
 	setChecking: () =>
 		set({ status: "checking", error: null, progressPct: null }),
 	setAvailable: (info) =>

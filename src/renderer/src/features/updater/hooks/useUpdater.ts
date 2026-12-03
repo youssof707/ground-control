@@ -1,6 +1,9 @@
 import { useEffect } from "react";
 import { useUpdateStore } from "../stores/useUpdateStore";
 
+const BACKGROUND_CHECK_INTERVAL_MS = 12 * 60 * 60 * 1000;
+const BACKGROUND_CHECK_TICK_MS = 15 * 60 * 1000;
+
 /**
  * Wires up the update flow:
  *   1. Silent check ~2s after mount (giving the app time to hydrate first).
@@ -28,11 +31,16 @@ export function useUpdater() {
 	useEffect(() => {
 		let cancelled = false;
 
+		let lastCheckAt = 0;
+
 		async function runCheck(opts: { silent: boolean }): Promise<void> {
-			setChecking();
+			if (opts.silent && useUpdateStore.getState().modalOpen) return;
+			lastCheckAt = Date.now();
+			if (!opts.silent) setChecking();
 			try {
 				const result = await window.claude.checkForUpdate();
 				if (cancelled) return;
+				if (opts.silent && useUpdateStore.getState().modalOpen) return;
 				if (result.error) {
 					// Only surface the error UI when the user explicitly asked
 					// for a check. A background failure (offline, GH ratelimit)
@@ -66,6 +74,11 @@ export function useUpdater() {
 			void runCheck({ silent: true });
 		}, 2000);
 
+		const backgroundTimer = setInterval(() => {
+			if (Date.now() - lastCheckAt < BACKGROUND_CHECK_INTERVAL_MS) return;
+			void runCheck({ silent: true });
+		}, BACKGROUND_CHECK_TICK_MS);
+
 		const offs = [
 			window.claude.on("updater:menu-triggered", () => {
 				void runCheck({ silent: false });
@@ -87,6 +100,7 @@ export function useUpdater() {
 		return () => {
 			cancelled = true;
 			clearTimeout(startupTimer);
+			clearInterval(backgroundTimer);
 			offs.forEach((off) => off());
 		};
 	}, [
