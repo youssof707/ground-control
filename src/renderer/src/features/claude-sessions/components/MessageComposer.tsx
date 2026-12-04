@@ -27,6 +27,7 @@ import {
 	HANDOFF_PROMPT,
 	isHandoffCommand,
 } from "../lib/handoffCommand";
+import { isPauseCommand } from "../lib/pauseCommand";
 import { isDraftId } from "../stores/useDraftSessionsStore";
 import { isSidequestId } from "../stores/useSidequestsStore";
 import { T } from "../../../design/tokens";
@@ -284,9 +285,16 @@ export function MessageComposer({
 		!isDraftId(sessionId) &&
 		!isSidequestId(sessionId);
 
+	const isPause = images.length === 0 && isPauseCommand(text);
+
 	const send = async () => {
 		if (busy) return;
 		if (!text.trim() && images.length === 0) return;
+		if (isPause) {
+			if (target.isRunning) queueMessage();
+			else useDraftStore.getState().clearDraft(sessionId);
+			return;
+		}
 		if (images.length === 0 && isMcpCommand(text)) {
 			useDraftStore.getState().clearDraft(sessionId);
 			openMcpSettingsFor(sessionId);
@@ -330,10 +338,12 @@ export function MessageComposer({
 			preview: trimmed,
 			imageCount: images.length,
 			queuedAt: Date.now(),
-			switchModel: isHandoff
-				? undefined
-				: useModelPickerStore.getState().takeNextMessageModel(sessionId),
+			switchModel:
+				isHandoff || isPause
+					? undefined
+					: useModelPickerStore.getState().takeNextMessageModel(sessionId),
 			...(isHandoff ? { handoffAfter: true as const } : {}),
+			...(isPause ? { pause: true as const } : {}),
 		});
 		useQueuedMessagesStore.getState().setError(sessionId, null);
 		useDraftStore.getState().clearDraft(sessionId);
@@ -371,7 +381,7 @@ export function MessageComposer({
 	const takeFreshLastQueuedMessage = (): QueuedMessage | undefined => {
 		if (text.trim() || images.length > 0) return undefined;
 		const last = queuedMessages.at(-1);
-		if (!last) return undefined;
+		if (!last || last.pause) return undefined;
 		if (Date.now() - last.queuedAt > SEND_QUEUED_ON_ENTER_WINDOW_MS) {
 			return undefined;
 		}

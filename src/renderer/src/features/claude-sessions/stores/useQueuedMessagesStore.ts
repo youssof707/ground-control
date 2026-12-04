@@ -17,6 +17,7 @@ export interface QueuedMessage {
 	queuedAt: number;
 	switchModel?: NextMessageModel;
 	handoffAfter?: true;
+	pause?: true;
 }
 
 export interface QueueError {

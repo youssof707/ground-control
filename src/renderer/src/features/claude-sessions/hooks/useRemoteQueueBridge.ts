@@ -18,6 +18,7 @@ import { isDraftId } from "../stores/useDraftSessionsStore";
 import { isSidequestId } from "../stores/useSidequestsStore";
 import { draftFromBlocks } from "../lib/composerImages";
 import { HANDOFF_COMMAND } from "../lib/handoffCommand";
+import { isPauseCommand } from "../lib/pauseCommand";
 
 type MirrorMediaType = QueueMirrorItem["images"][number]["mediaType"];
 
@@ -113,6 +114,9 @@ export function useRemoteQueueBridge() {
 				switchModel: payload.switchModel
 					? { model: payload.switchModel.model ?? undefined }
 					: undefined,
+				...(payload.images.length === 0 && isPauseCommand(payload.text)
+					? { pause: true as const }
+					: {}),
 			});
 			store.setError(payload.sessionId, null);
 		});
