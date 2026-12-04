@@ -839,7 +839,6 @@ function SourceControlModal({ checkout, onClose }: { checkout: string; onClose: 
 		viewed: (i) => (buffer && viewed ? viewed.has(rowKey(buffer, i)) : false),
 		commented: (i) => (buffer ? commentedKeys.has(rowKey(buffer, i)) : false),
 	};
-	const selectedCount = selection.size;
 
 	const failure = failureText(entry);
 	const listed = summary?.listed ?? 0;
@@ -991,7 +990,7 @@ function SourceControlModal({ checkout, onClose }: { checkout: string; onClose: 
 							background: T.surfaceLow,
 						}}
 					>
-						{selectedCount > 1 || conflicts > 0 || busy ? (
+						{conflicts > 0 || busy ? (
 							<div
 								style={{
 									flexShrink: 0,
@@ -1006,7 +1005,6 @@ function SourceControlModal({ checkout, onClose }: { checkout: string; onClose: 
 									fontVariantNumeric: "tabular-nums",
 								}}
 							>
-								{selectedCount > 1 ? <span>{selectedCount.toLocaleString("en-US")} selected</span> : null}
 								{conflicts > 0 ? (
 									<span style={{ color: T.danger }}>{plural(conflicts, "conflict", "conflicts")}</span>
 								) : null}
