@@ -29,6 +29,18 @@ export function checkoutPath(checkout: string, entry: StatusEntry): string | Buf
 	return Buffer.concat([Buffer.from(`${checkout}/`, "utf8"), entry.raw]);
 }
 
+export async function readStamp(checkout: string, entry: StatusEntry): Promise<string> {
+	const base = `${entry.status}:${entry.baseOid ?? ""}:${entry.baseMode ?? ""}`;
+	if (entry.staged) return `${base}:${entry.targetOid ?? ""}:${entry.targetMode ?? ""}`;
+	if (entry.status === "D") return base;
+	try {
+		const stat = await fs.lstat(checkoutPath(checkout, entry));
+		return `${base}:${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`;
+	} catch {
+		return `${base}:gone`;
+	}
+}
+
 async function blobSize(
 	checkout: string,
 	oid: string,

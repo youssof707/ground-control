@@ -12,7 +12,7 @@ import {
 } from "../../shared/schemas/source_control";
 import { ApplyError, applyAction, type ApplyTarget } from "./apply";
 import { listBranches, RepoError, switchBranch } from "./branches";
-import { readDiff } from "./content";
+import { readDiff, readStamp } from "./content";
 import { watchHead } from "./headWatch";
 import { GitAbortedError, GitMissingError } from "./gitProcess";
 import type { StatusEntry } from "./parseStatus";
@@ -23,6 +23,7 @@ const MAX_SCANS = 2;
 const MAX_READS = 2;
 const CACHE_SIZE = 3;
 const MAX_ROWS = 5_000;
+const MAX_STAMPS = 5_000;
 
 export interface ScmServerDeps {
 	scan: (
@@ -39,6 +40,7 @@ export interface ScmServerDeps {
 	switchBranch: (checkout: string, branch: string, remote: boolean, create?: boolean) => Promise<void>;
 	remote: (checkout: string, op: ScmRemoteOp, signal: AbortSignal) => Promise<void>;
 	watchHead: (checkout: string, signal: AbortSignal) => Promise<void>;
+	stamp: (checkout: string, entry: StatusEntry) => Promise<string>;
 	cap: number;
 }
 
@@ -162,6 +164,13 @@ function isRequest(value: unknown): value is ScmRequest {
 				typeof msg.remote === "boolean" &&
 				(msg.create === undefined || typeof msg.create === "boolean")
 			);
+		case "stamps":
+			return (
+				typeof msg.checkout === "string" &&
+				Array.isArray(msg.keys) &&
+				msg.keys.length <= MAX_STAMPS &&
+				msg.keys.every((k) => typeof k === "string" && k.length > 0)
+			);
 		case "remote":
 			return (
 				typeof msg.checkout === "string" &&
@@ -257,6 +266,9 @@ export class ScmServer {
 				return;
 			case "watchHead":
 				void this.watchHead(conn, message);
+				return;
+			case "stamps":
+				void this.stamps(conn, message);
 				return;
 		}
 	}
@@ -554,6 +566,26 @@ export class ScmServer {
 		}
 	}
 
+	private async stamps(
+		conn: Conn,
+		message: Extract<ScmRequest, { t: "stamps" }>,
+	): Promise<void> {
+		const { id } = message;
+		const cached = this.touch(message.checkout);
+		if (!cached) {
+			this.reply(conn, { t: "stamps", id, ok: false, reason: "failed" });
+			return;
+		}
+		const stamps: Record<string, string | null> = {};
+		await Promise.all(
+			message.keys.map(async (key) => {
+				const entry = this.lookup(cached, key.charCodeAt(0) === 83, key.slice(1));
+				stamps[key] = entry ? await this.deps.stamp(cached.root, entry) : null;
+			}),
+		);
+		this.reply(conn, { t: "stamps", id, ok: true, stamps });
+	}
+
 	private async diff(
 		conn: Conn,
 		message: Extract<ScmRequest, { t: "diff" }>,
@@ -611,6 +643,7 @@ export function createScmServer(): ScmServer {
 		switchBranch,
 		remote: runRemote,
 		watchHead,
+		stamp: readStamp,
 		cap: SCM_LIST_CAP,
 	});
 }
