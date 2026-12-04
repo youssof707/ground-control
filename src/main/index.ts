@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, Menu, shell } from "electron";
+import { app, BrowserWindow, dialog, Menu, shell, systemPreferences } from "electron";
 import { join } from "path";
 import { electronApp, is } from "@electron-toolkit/utils";
 import type { FastifyInstance } from "fastify";
@@ -51,6 +51,10 @@ const WAKE_CLEANUP_TIMEOUT_MS = 3_000;
 const REMOTE_STOP_TIMEOUT_MS = 2_000;
 
 const preloadPath = join(__dirname, "../preload/index.mjs");
+
+if (process.platform === "darwin") {
+	systemPreferences.registerDefaults({ NSAutoFillHeuristicControllerEnabled: false });
+}
 
 function createWindow(): BrowserWindow {
 	// Hard single-window guard. Any accidental caller (menu action, IPC, etc.)
