@@ -20,7 +20,6 @@ const RUBBER = 0.2;
 const EDGE = 36;
 const SCROLL_SPEED = 9;
 const EASE = "cubic-bezier(0.2, 0.9, 0.25, 1)";
-const SPRING = "cubic-bezier(0.34, 1.4, 0.64, 1)";
 
 interface Slot {
 	left: number;
@@ -295,13 +294,12 @@ export function QueueStrip({
 						onRestore={() => onRestore(msg)}
 						motion={{
 							transform: `translate3d(${offset}px, 0, 0)`,
-							scale: raised ? "1.06" : "1",
 							zIndex: lifted ? 2 : undefined,
 							transition: !drag
 								? "none"
 								: raised
-									? `scale 180ms ${SPRING}, box-shadow 180ms ${EASE}, border-color 180ms ${EASE}, background 180ms ${EASE}`
-									: `transform ${SETTLE_MS}ms ${EASE}, scale ${SETTLE_MS}ms ${EASE}, box-shadow ${SETTLE_MS}ms ${EASE}, border-color ${SETTLE_MS}ms ${EASE}, background ${SETTLE_MS}ms ${EASE}`,
+									? `box-shadow 180ms ${EASE}, border-color 180ms ${EASE}, background 180ms ${EASE}`
+									: `transform ${SETTLE_MS}ms ${EASE}, box-shadow ${SETTLE_MS}ms ${EASE}, border-color ${SETTLE_MS}ms ${EASE}, background ${SETTLE_MS}ms ${EASE}`,
 						}}
 					/>
 				);
