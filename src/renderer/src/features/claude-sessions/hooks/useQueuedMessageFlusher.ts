@@ -139,6 +139,10 @@ export function useQueuedMessageFlusher() {
 
 			const msg = useQueuedMessagesStore.getState().shift(id);
 			if (!msg) return;
+			if (msg.pause) {
+				hold(id);
+				return;
+			}
 			const parentIdAtStart = isSidequestId(id)
 				? useSidequestsStore.getState().parentOf(id)
 				: undefined;
