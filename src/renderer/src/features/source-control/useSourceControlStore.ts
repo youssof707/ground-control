@@ -35,7 +35,7 @@ interface State {
 	closeBranches: () => void;
 	seenBranchSwitch: Record<string, string>;
 	markBranchSwitchSeen: (sessionId: string, key: string) => void;
-	viewed: Record<string, ReadonlySet<string>>;
+	viewed: Record<string, ReadonlyMap<string, string | null>>;
 	toggleViewed: (checkout: string, key: string) => void;
 	comments: Record<string, ReviewComment[]>;
 	addComment: (checkout: string, comment: Omit<ReviewComment, "id">) => void;
@@ -124,13 +124,16 @@ export const useSourceControlStore = create<State>((set) => ({
 			s.seenBranchSwitch[sessionId] === key ? s : { seenBranchSwitch: { ...s.seenBranchSwitch, [sessionId]: key } },
 		),
 	viewed: {},
-	toggleViewed: (checkout, key) =>
+	toggleViewed: (checkout, key) => {
+		const marking = !useSourceControlStore.getState().viewed[checkout]?.has(key);
 		set((s) => {
-			const next = new Set(s.viewed[checkout]);
-			if (next.has(key)) next.delete(key);
-			else next.add(key);
+			const next = new Map(s.viewed[checkout]);
+			if (marking) next.set(key, null);
+			else next.delete(key);
 			return { viewed: { ...s.viewed, [checkout]: next } };
-		}),
+		});
+		if (marking) syncViewed(checkout, [key]);
+	},
 	comments: {},
 	addComment: (checkout, comment) =>
 		set((s) => ({
@@ -344,6 +347,7 @@ const scheduler = new RefreshScheduler({
 		const promise = scan.promise.then((reply) => {
 			if (reply.ok) {
 				patch(checkout, () => ({ summary: reply.summary, loading: false }));
+				syncViewed(checkout, [...(useSourceControlStore.getState().viewed[checkout]?.keys() ?? [])]);
 				return reply.summary.durationMs;
 			}
 			patch(checkout, (prev) => {
@@ -356,6 +360,29 @@ const scheduler = new RefreshScheduler({
 		return { promise, cancel: () => cancel(scan.id) };
 	},
 });
+
+function syncViewed(checkout: string, keys: string[]): void {
+	if (keys.length === 0) return;
+	void call<"stamps">({ t: "stamps", checkout, keys }).promise.then((reply) => {
+		if (!reply.ok) return;
+		useSourceControlStore.setState((s) => {
+			const current = s.viewed[checkout];
+			if (!current) return s;
+			const next = new Map(current);
+			let changed = false;
+			for (const key of keys) {
+				if (!next.has(key)) continue;
+				const seen = next.get(key);
+				const stamp = reply.stamps[key] ?? null;
+				if (stamp !== null && stamp === seen) continue;
+				if (stamp !== null && seen === null) next.set(key, stamp);
+				else next.delete(key);
+				changed = true;
+			}
+			return changed ? { viewed: { ...s.viewed, [checkout]: next } } : s;
+		});
+	});
+}
 
 export function requestRefresh(checkout: string, urgent = false): void {
 	scheduler.request(checkout, urgent);

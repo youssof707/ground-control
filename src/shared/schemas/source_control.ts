@@ -124,6 +124,7 @@ export type ScmRequest =
 	| { t: "switch"; id: number; checkout: string; branch: string; remote: boolean; create?: boolean }
 	| { t: "remote"; id: number; checkout: string; op: ScmRemoteOp }
 	| { t: "watchHead"; id: number; checkout: string }
+	| { t: "stamps"; id: number; checkout: string; keys: string[] }
 	| { t: "cancel"; id: number };
 
 export type ScmCallKind = Exclude<ScmRequest["t"], "cancel">;
@@ -167,6 +168,10 @@ export type ScmWatchHeadReply =
 	| { t: "watchHead"; id: number; ok: true }
 	| { t: "watchHead"; id: number; ok: false; reason: ScmFailure };
 
+export type ScmStampsReply =
+	| { t: "stamps"; id: number; ok: true; stamps: Record<string, string | null> }
+	| { t: "stamps"; id: number; ok: false; reason: ScmFailure };
+
 export type ScmReply =
 	| ScmScanReply
 	| ScmRowsReply
@@ -175,7 +180,8 @@ export type ScmReply =
 	| ScmBranchesReply
 	| ScmSwitchReply
 	| ScmRemoteReply
-	| ScmWatchHeadReply;
+	| ScmWatchHeadReply
+	| ScmStampsReply;
 
 export type ScmReplyFor<K extends ScmCallKind> = Extract<ScmReply, { t: K }>;
 
